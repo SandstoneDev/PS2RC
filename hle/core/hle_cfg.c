@@ -309,15 +309,32 @@ static void load_dir(const char *root)
     if (!found_main) found_main = load_named(root, HLE_PACK_CFG_LEGACY, main_name, sizeof main_name);
 #endif
 }
+#ifdef HLE_PSP
+static const char *cfg_root = "";                   /* the folder the menu reads and writes the settings files in */
+#endif
 static void load(void)
 {
     if (n_tab >= 0) return;
     n_tab = 0;
 #ifdef HLE_PSP
-    int packaged_dev=0,packaged_main=0;
-    if(hle_paths_bundle()->enabled){load_dir(hle_paths_asset_root());packaged_dev=found_dev;packaged_main=found_main;}
-    load_dir(hle_plat_disc_root());
-    found_dev|=packaged_dev;found_main|=packaged_main;
+    /* one settings file: the game folder's. The state folder's copy counts only where it cannot be moved there. */
+    cfg_root = hle_plat_disc_root();
+    if (hle_paths_bundle()->enabled) {
+        char nm[64];
+        dev_of(HLE_PACK_CFG, nm, sizeof nm);
+        int dev = hle_paths_cfg_adopt(nm), player = hle_paths_cfg_adopt(HLE_PACK_CFG);
+        load_dir(hle_paths_asset_root());
+        if (dev < 0 || player < 0) {
+            int packaged_dev = found_dev, packaged_main = found_main;
+            load_dir(cfg_root);
+            found_dev |= packaged_dev;
+            found_main |= packaged_main;
+            note("settings kept in the state folder %s; ", cfg_root, "", "");
+        } else {
+            cfg_root = hle_paths_asset_root();
+            if (dev > 0 || player > 0) note("the in-game menu's settings copy moved into the game folder; ", "", "", "");
+        }
+    } else load_dir(cfg_root);
 #else
     const char *e = getenv("HLE_CFG_DIR");
     if (e && *e) {
@@ -455,4 +472,7 @@ const char *hle_cfg_file(int dev)
     }
     return found_main ? main_name : HLE_PACK_CFG;
 }
+#ifdef HLE_PSP
+const char *hle_cfg_root(void) { load(); return cfg_root; }
+#endif
 int hle_cfg_file_found(int dev) { load(); return dev ? found_dev : found_main; }

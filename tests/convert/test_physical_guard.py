@@ -6,13 +6,17 @@ import subprocess
 import sys
 from pathlib import Path
 import pytest
+from ps2rc import config
 from ps2rc.convert import build as bmod
 from ps2rc.convert.pipeline import Options, runtime_fingerprint
 from ps2rc.convert.steps import fingerprint
 
+needs_host = pytest.mark.skipif(not config.have_bash(), reason="needs bash + gcc (Linux, or WSL on Windows)")
+
 ROOT = Path(__file__).resolve().parents[2]
 
 
+@needs_host
 def test_strict_probe(tmp_path):
     assert (ROOT / "hle/psp/hle_environment.c").exists(), "shared strict probe not implemented"
     if sys.platform != "win32" and not shutil.which("gcc"):
@@ -133,6 +137,7 @@ def test_official_packaging_rejects_qa_or_legacy_runtime():
     verify_runtime_audience(b"QA ELF", "private-qa")
 
 
+@needs_host
 def test_explicit_blocked_nicknames_are_exact_bounded_and_successful(tmp_path):
     assert (ROOT/"hle/psp/hle_environment.h").read_text().find("hle_env_nickname_blocked") >= 0, "nickname rule missing"
     harness = tmp_path / "nickname.c"
@@ -164,6 +169,7 @@ int main(void) {
     subprocess.run(prefix + [native_path(exe)], check=True)
 
 
+@needs_host
 def test_shell_resolves_pack_before_requiring_port_artwork(tmp_path):
     script = tmp_path/"mk/build.sh"
     script.parent.mkdir()
@@ -178,6 +184,7 @@ def test_shell_resolves_pack_before_requiring_port_artwork(tmp_path):
     assert "pack.py" in done.stderr and not (tmp_path/"obj").exists()
 
 
+@needs_host
 def test_shell_host_default_does_not_require_psp_artwork(tmp_path):
     script = tmp_path/"mk/build.sh"
     script.parent.mkdir()

@@ -56,5 +56,6 @@ const HleCfgAlias *hle_cfg_alias(const char *name);
 int hle_cfg_friendly(const char *name, char *buf, int n);
 const char *hle_cfg_file(int dev);
 int hle_cfg_file_found(int dev);
+const char *hle_cfg_root(void);                      /* PSP: the folder those files are read and written in (ends with "/") */
 
 #endif

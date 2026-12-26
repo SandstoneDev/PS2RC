@@ -100,7 +100,7 @@ static unsigned h_buttons(void)
 static int h_begin(void) { return m_ge->frame_begin(); }
 static void h_end(int shot) { m_ge->frame_end(shot); }
 static double h_seconds(void) { return (double)sceKernelGetSystemTimeWide() / 1e6; }
-static void h_path(int dev, char *p, size_t n) { snprintf(p, n, "%s%s", hle_plat_disc_root(), hle_cfg_file(dev)); }
+static void h_path(int dev, char *p, size_t n) { snprintf(p, n, "%s%s", hle_cfg_root(), hle_cfg_file(dev)); }
 /* the game's disc files may hold every open-file slot of the system: an open that hits that limit closes the least
    recently used one and tries again (like the disc and the memory-card layer do) */
 int hle_psp_disc_close_lru(void) __attribute__((weak));

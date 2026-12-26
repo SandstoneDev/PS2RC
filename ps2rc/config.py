@@ -181,10 +181,23 @@ def bash_c_argv(command):
     return ["bash", "-c", command]
 
 
+_HAVE_BASH = None
+
+
 def have_bash():
-    """A shell for the build / test steps: bash on Linux, wsl.exe on Windows."""
-    import shutil
-    return shutil.which("wsl.exe" if os.name == "nt" else "bash") is not None
+    """A shell for the build / test steps: bash on Linux; on Windows a WSL distribution that starts (wsl.exe alone is
+    there on every recent Windows, also where no Linux is installed)."""
+    global _HAVE_BASH
+    if _HAVE_BASH is None:
+        import shutil
+        import subprocess
+        _HAVE_BASH = shutil.which("wsl.exe" if os.name == "nt" else "bash") is not None
+        if _HAVE_BASH and os.name == "nt":
+            try:
+                _HAVE_BASH = subprocess.run(bash_c_argv("true"), capture_output=True, timeout=60).returncode == 0
+            except (OSError, subprocess.SubprocessError):
+                _HAVE_BASH = False
+    return _HAVE_BASH
 
 
 def main(argv):

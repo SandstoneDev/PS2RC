@@ -1,4 +1,5 @@
-/* Package files are immutable. All new writable state is outside disc0 and the EBOOT folder. */
+/* Package files are immutable, except the settings files of a game folder (hle_paths_cfg_adopt). All other writable
+ * state is outside disc0 and the EBOOT folder. */
 #include <pspkernel.h>
 #include <pspiofilemgr.h>
 #include <string.h>
@@ -38,6 +39,41 @@ int hle_paths_asset(const char*l,char*out,size_t n){return hle_bundle_asset(&bun
 int hle_paths_resolve_read(const char*p,char*out,size_t n){
  size_t len=strlen(bundle.assets);if(bundle.enabled&&!strncmp(p,bundle.assets,len))return hle_paths_asset(p+len,out,n);
  return copy_path(out,n,p);
+}
+/* src -> dest, then both read again and compared: 0 = dest holds exactly the bytes of src */
+static int copy_checked(const char*src,const char*dest){
+ unsigned char b[2048],c[2048];int rc=0;
+ SceUID in=sceIoOpen(src,PSP_O_RDONLY,0);if(in<0)return -1;
+ SceUID f=sceIoOpen(dest,PSP_O_WRONLY|PSP_O_CREAT|PSP_O_TRUNC,0777);if(f<0)rc=-1;
+ while(!rc){int k=sceIoRead(in,b,sizeof b);if(k<0)rc=-1;if(k<=0)break;if(sceIoWrite(f,b,k)!=k)rc=-1;}
+ if(sceIoClose(in)<0)rc=-1;
+ if(f>=0&&sceIoClose(f)<0)rc=-1;
+ if(rc)return rc;
+ in=sceIoOpen(src,PSP_O_RDONLY,0);f=sceIoOpen(dest,PSP_O_RDONLY,0);if(in<0||f<0)rc=-1;
+ while(!rc){int k=sceIoRead(in,b,sizeof b),j=sceIoRead(f,c,sizeof c);if(k<0||j!=k||(k&&memcmp(b,c,k)))rc=-1;if(k<=0)break;}
+ if(in>=0)sceIoClose(in);
+ if(f>=0)sceIoClose(f);
+ return rc;
+}
+/* The settings live in the game folder, where the converter and the player edit them. Version 0.3.0's in-game menu
+ * saved a second copy into the state folder, which then hid every later change of the game folder's file. Such a copy
+ * was in effect until now, so it becomes the game folder's file once; the replaced file stays there as <name>.bak and
+ * the copy as <name>.moved. 1 = moved, 0 = no copy there, -1 = not possible (read-only package, no space): the state
+ * folder's copy goes on being used. Cut short at any point, the next start does it again. */
+int hle_paths_cfg_adopt(const char*name){
+ if(!bundle.enabled)return 0;
+ if(bundle.iso)return -1;
+ char src[320],dest[320],tmp[320],bak[320],done[320];SceIoStat st;
+ if(snprintf(src,sizeof src,"%s%s",bundle.state,name)>=(int)sizeof src||snprintf(done,sizeof done,"%s.moved",src)>=(int)sizeof done||
+    snprintf(dest,sizeof dest,"%s%s",bundle.assets,name)>=(int)sizeof dest||snprintf(tmp,sizeof tmp,"%s.new",dest)>=(int)sizeof tmp||
+    snprintf(bak,sizeof bak,"%s.bak",dest)>=(int)sizeof bak)return -1;
+ int r=sceIoGetstat(src,&st);if(r<0)return (unsigned)r==0x80010002u?0:-1;
+ if(copy_checked(src,tmp)<0){sceIoRemove(tmp);return -1;}
+ int had=sceIoGetstat(dest,&st)>=0;
+ if(had){sceIoRemove(bak);if(sceIoRename(dest,bak)<0){sceIoRemove(tmp);return -1;}}
+ if(sceIoRename(tmp,dest)<0){if(had)sceIoRename(bak,dest);sceIoRemove(tmp);return -1;}
+ sceIoRemove(done);
+ return sceIoRename(src,done)<0&&sceIoRemove(src)<0?-1:1;
 }
 int hle_paths_module(const char*name,char*out,size_t n){
  if(!bundle.enabled){int k=snprintf(out,n,"%s%s",bundle.assets,name);return k<0||(size_t)k>=n?-1:0;}

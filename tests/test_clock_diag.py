@@ -3,10 +3,21 @@
 Breaks caught: signed subtraction at wrap, a hidden 333/5516 conversion,
 zero iterations entering the decrement loop, and unavailable counters as zero.
 """
+import os
 import pathlib
 import subprocess
 
+import pytest
+from ps2rc import config
+
+pytestmark = pytest.mark.skipif(not config.have_bash(), reason="needs a host gcc (Linux, or WSL on Windows)")
 ROOT = pathlib.Path(__file__).resolve().parents[1]
+HOST = ["wsl", "-d", "Debian", "--"] if os.name == "nt" else []         # the host compiler: WSL on Windows
+
+
+def wsl(p):
+    s = str(p.resolve()).replace("\\", "/")
+    return "/mnt/" + s[0].lower() + s[2:] if os.name == "nt" else s
 
 
 def test_raw_clock_contract(tmp_path):
@@ -41,14 +52,11 @@ int main(void) {
 }
 ''', encoding="utf-8")
     # WSL is already the supported host compiler environment; no downloads.
-    def wsl(p):
-        s = str(p.resolve()).replace("\\", "/")
-        return "/mnt/" + s[0].lower() + s[2:]
-    result = subprocess.run(["wsl", "-d", "Debian", "--", "gcc", "-std=c99", "-Wall", "-Wextra", "-Werror",
+    result = subprocess.run(HOST + ["gcc", "-std=c99", "-Wall", "-Wextra", "-Werror",
                              "-I", wsl(header.parent), wsl(source), "-o", wsl(tmp_path / "raw_clock")],
                             capture_output=True, text=True)
     assert result.returncode == 0, result.stdout + result.stderr
-    result = subprocess.run(["wsl", "-d", "Debian", "--", wsl(tmp_path / "raw_clock")],
+    result = subprocess.run(HOST + [wsl(tmp_path / "raw_clock")],
                             capture_output=True, text=True)
     assert result.returncode == 0, result.stdout + result.stderr
 
@@ -136,15 +144,12 @@ int main(int argc,char **argv) {
     return 0;
 }
 ''', encoding="utf-8")
-    def wsl(p):
-        s = str(p.resolve()).replace("\\", "/")
-        return "/mnt/" + s[0].lower() + s[2:]
-    result = subprocess.run(["wsl", "-d", "Debian", "--", "gcc", "-std=c99", "-Wno-pointer-to-int-cast",
+    result = subprocess.run(HOST + ["gcc", "-std=c99", "-Wno-pointer-to-int-cast",
                              "-I", wsl(ROOT / "hle/psp"), wsl(source), "-o", wsl(tmp_path / "clock_policy")],
                             capture_output=True, text=True)
     assert result.returncode == 0, result.stdout + result.stderr
     for scenario in range(4):
-        result = subprocess.run(["wsl", "-d", "Debian", "--", wsl(tmp_path / "clock_policy"), str(scenario)],
+        result = subprocess.run(HOST + [wsl(tmp_path / "clock_policy"), str(scenario)],
                                 capture_output=True, text=True)
         assert result.returncode == 0, result.stdout + result.stderr
 
@@ -172,12 +177,9 @@ int main(void) {
     diag=0;hle_pz_opt_on=0;hle_pz_opt_hw=0;hle_pz_init();assert(hle_pz_opt_on==0);
 }
 ''', encoding="utf-8")
-    def wsl(p):
-        s = str(p.resolve()).replace("\\", "/")
-        return "/mnt/" + s[0].lower() + s[2:]
-    result = subprocess.run(["wsl", "-d", "Debian", "--", "gcc", "-std=c99", wsl(source),
+    result = subprocess.run(HOST + ["gcc", "-std=c99", wsl(source),
                              "-o", wsl(tmp_path / "prof_init")], capture_output=True, text=True)
     assert result.returncode == 0, result.stdout + result.stderr
-    result = subprocess.run(["wsl", "-d", "Debian", "--", wsl(tmp_path / "prof_init")],
+    result = subprocess.run(HOST + [wsl(tmp_path / "prof_init")],
                             capture_output=True, text=True)
     assert result.returncode == 0, result.stdout + result.stderr

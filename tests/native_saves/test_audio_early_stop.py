@@ -87,6 +87,7 @@ int main(int argc,char **argv) {
 
 @pytest.fixture(scope='module')
 def audio_stop_binary(tmp_path_factory):
+    if not config.have_bash(): pytest.skip('requires bash/WSL and gcc')
     source = SOURCE.read_text(encoding='utf-8-sig')
     init = source[source.index('int hle_audio_psp_init('):]
     prefix = init[init.index('    memset(&A,'):init.index('    read_cfg();')]
