@@ -106,7 +106,7 @@ def check_checkout(out):
     out.append(Check("core", "checkout", "ok" if not missing else "missing", root,
                      "" if not missing else "incomplete checkout, missing: %s (clone the repository again)"
                      % ", ".join(missing)))
-    if not any(os.path.isfile(os.path.join(root, *f)) for f in (("AGENTS.md",), ("docs", "public", "AGENTS.md"))):
+    if not any(os.path.isfile(os.path.join(root, *f)) for f in (("skills", "ps2rc-port", "SKILL.md"),)):
         return                                      # a checkout without the agent kit (e.g. the converter's repository)
     for d in ("skills", "knowledge"):
         p = os.path.join(root, d)

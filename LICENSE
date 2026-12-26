@@ -1,4 +1,4 @@
-PS2RC License, version 1.2
+PS2RC License, version 1.3
 
 Copyright (c) 2026 SandstoneDev. All rights reserved, except as granted below.
 
@@ -7,6 +7,14 @@ use it to recompile PS2 games you own, fork it, change it and share your work, a
 long as everything stays free of charge, you credit the original recompiler,
 and the PS2RC code in your work stays under this licence. PS2RC contains no game data,
 and no game data may ever be distributed with it.
+
+SEPARATELY LICENSED COMPONENT
+
+The self-contained library under lib/psp_imgui/, including its wrapper, configuration,
+tools, example and documentation, is separately licensed under MIT; see its LICENSE,
+LICENSE.md and NOTICE.md. This PS2RC License does not restrict that MIT grant.
+Its third-party components retain their own notices. This exception does not extend
+to other PS2RC code or game packs.
 
 0. DEFINITIONS
 
@@ -39,18 +47,19 @@ and no game data may ever be distributed with it.
 
 2. CONDITIONS
 
-   (a) Free of charge. Every Derived Work must be Distributed for free. You may not sell
-       it, rent it, charge for it or for access to it, or put it or any part or early
-       version of it behind a paywall or subscription. You may accept voluntary
-       donations only if they gate nothing: no feature, build, download, early access,
-       support priority or anything else may be tied to a donation, and no donation
-       may be a condition of getting or using anything.
+   (a) Free of charge, no monetisation. Every Derived Work must be Distributed for
+       free. You may not make money with PS2RC or with a Derived Work in any way: no
+       sale, rent, fee, paywall, subscription or paid early access, no advertising or
+       paid link on the pages, installers or videos that offer or present it, no
+       sponsorship, and no donations asked for or accepted for it.
    (b) Credit the original recompiler. The documentation of every Derived Work (its
        README or equivalent), and every page where you publish or release it, must carry
        this credit:
            Based on PS2RC by SandstoneDev
            https://github.com/SandstoneDev/PS2RC
            Community: https://discord.gg/wV8x46ZTDu
+       The same credit must be readable in the description of every video, stream
+       recording or article that you publish to present a Derived Work.
        You may not remove or hide this credit, claim that you wrote PS2RC, or suggest
        that SandstoneDev endorses your work. A credit inside the program is welcome but
        not required: you may keep, change or remove the start-up credit screen PS2RC
@@ -136,12 +145,13 @@ formal notice: through the repository's issue tracker, the community server
 
 ---
 
-CHANGES FROM VERSION 1.1
+CHANGES FROM VERSION 1.2
 
-Version 1.2 removes condition 2(e) of version 1.1 and the term that section 0 defined
-for it; condition 2(f) is now 2(e). Condition 2(b) now says plainly that a Derived Work
-may change or remove the start-up credit screen (the splash screen with the QR code),
-as long as its README keeps the credit with the link to the original repository.
-Copies of PS2RC and of Derived Works that were Distributed under version 1.0 or 1.1
-remain under that version, and their holders may also choose to use them under
-this version; this version applies to copies Distributed with it.
+Version 1.3 forbids every form of monetisation (condition 2(a); version 1.2 allowed
+voluntary donations that gate nothing) and asks for the credit in videos and articles
+too (condition 2(b)). It also adds a retained-policy condition for the expressly designated port's
+official PSP releases, with private development and QA permitted. It does not impose
+that port policy on other projects using PS2RC. Copies already Distributed under
+version 1.2 remain under version 1.2. SandstoneDev may revise or remove the port policy
+for future releases. Nothing claims to revoke previously granted rights, modify
+third-party licences, make source changes impossible, or compel arbitrary AI agents.

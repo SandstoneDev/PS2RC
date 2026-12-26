@@ -11,6 +11,12 @@
 #include "hle_plat.h"
 #include "hle_fast.h"
 #include "hle_bl.h"
+#include "hle_diag_metrics.h"
+#include "hle_cfg.h"
+#include "hle_hitch.h"
+#ifdef HLE_PSP
+#include <pspkernel.h>
+#endif
 #ifndef HLE_PSP
 #include <time.h>
 #endif
@@ -59,6 +65,133 @@ static int game_clock_s(void)          /* seconds of the day on the in-game cloc
     return (int)(h * 3600u + m * 60u + (sec < 60u ? sec : 0u));
 }
 static float timestep(void) { uint32_t w = gw(CT_STEP); float f; memcpy(&f, &w, 4); return f; }
+
+/* Diagnostics use post-cap process boundaries. Event updates are tiny, serialized sections; logging stays on the
+   game thread OUTSIDE the lock. Host builds have no asynchronous presenter. The display observer is a lower bound:
+   an unobserved superseded request may have been displayed between two polls. */
+int hle_diag_metrics_on;
+static int diag_inited, diag_ready;
+static char diag_label[20] = "diag";
+static HdmState diag_state;
+static HdmCursor diag_one, diag_five;
+static HdmSnapshot diag_last;
+static uint64_t diag_seq;
+#ifdef HLE_PSP
+static SceUID diag_sema = -1;
+#endif
+static int diag_lock(void)
+{
+#ifdef HLE_PSP
+    return diag_sema >= 0 && sceKernelWaitSema(diag_sema, 1, NULL) >= 0;
+#else
+    return 1;
+#endif
+}
+static void diag_unlock(void)
+{
+#ifdef HLE_PSP
+    sceKernelSignalSema(diag_sema, 1);
+#endif
+}
+void hle_diag_metrics_init(void)
+{
+    if (diag_inited) return;
+    diag_inited = 1;
+    const char *v = hle_cfg_get("diag_metrics");
+    if (!v || atoi(v) != 1) return;
+#ifdef HLE_PSP
+    diag_sema = sceKernelCreateSema("diag_metrics", 0, 1, 1, NULL);
+    if (diag_sema < 0) { LOG("diag metrics: OFF (lock creation failed %08x)\n", (unsigned)diag_sema); return; }
+#endif
+    const char *label = hle_cfg_get("diag_label");
+    if (label && *label) snprintf(diag_label, sizeof diag_label, "%s", label);
+    hdm_init(&diag_state);
+    hle_diag_metrics_on = 1;
+    LOG("diag metrics: label=%s ON; post-cap process intervals; OSD=1s active-wall game request/observed/tick rates, "
+        "log=5s; observed=sampled IMMEDIATE buffer lower bound, unobserved=unknown, not dropped\n", diag_label);
+}
+void hle_diag_metrics_flip(void)
+{
+    if (!hle_diag_metrics_on || !diag_lock()) return;
+    hdm_flip(&diag_state); diag_unlock();
+}
+void hle_diag_metrics_request(int kind, int buffer, uint32_t vcount, int rc)
+{
+    if (!hle_diag_metrics_on || !diag_lock()) return;
+    hdm_request(&diag_state, kind, buffer, vcount, rc); diag_unlock();
+}
+void hle_diag_metrics_observe(uint32_t vcount, int buffer, int valid)
+{
+    if (!hle_diag_metrics_on || !diag_lock()) return;
+    hdm_observe(&diag_state, vcount, buffer, valid); diag_unlock();
+}
+void hle_diag_metrics_exclude(int kind, int on)
+{
+    if (!hle_diag_metrics_on) return;
+    uint64_t now = hle_hitch_now_us();
+    if (!diag_lock()) return;
+    hdm_exclude(&diag_state, kind, on, now); diag_unlock();
+}
+int hle_diag_metrics_osd(char *out, unsigned n)
+{
+    if (!hle_diag_metrics_on || !diag_lock()) return 0;
+    HdmSnapshot w = diag_last;
+    int ready = diag_ready;
+    diag_unlock();
+    return hdm_osd(ready ? &w : NULL, diag_label, out, n);
+}
+static void diag_tick(void)
+{
+    hle_diag_metrics_init();
+    if (!hle_diag_metrics_on) return;
+    uint64_t now = hle_hitch_now_us();
+    float ts = timestep();
+    uint32_t step = ts > 0.0f && ts < 100.0f ? (uint32_t)(ts * 20000.0f + 0.5f) : 0;
+    HdmSnapshot one, five;
+    int report = 0;
+    if (!diag_lock()) return;
+    hdm_tick(&diag_state, now, gw(CT_MS), step, hle_vtime);
+    if (!diag_one.valid) {
+        hdm_snapshot(&diag_state, &diag_one, now, &one);
+        hdm_snapshot(&diag_state, &diag_five, now, &five);
+    } else if (now - diag_one.now_us >= 1000000u) {
+        hdm_snapshot(&diag_state, &diag_one, now, &diag_last);
+        diag_ready = 1;
+        diag_seq++;
+        if (now - diag_five.now_us >= 5000000u) {
+            hdm_snapshot(&diag_state, &diag_five, now, &five);
+            one = diag_last; report = 1;
+        }
+    }
+    uint64_t seq = diag_seq;
+    diag_unlock();
+    if (!report) return;
+#define DU(x) (unsigned long long)(x)
+    LOG("diag metrics seq %llu: wall_us=%llu active_us=%llu excluded_us=%llu ticks=%llu flips=%llu "
+        "no_show=%llu multi_show=%llu game_ms=%llu physics_us=%llu virtual_cycles=%llu clock_reset=%llu\n",
+        DU(seq), DU(five.wall_us), DU(five.active_us), DU(five.excluded_us), DU(five.delta.ticks), DU(five.delta.flips),
+        DU(five.delta.no_show), DU(five.delta.multi_show), DU(five.delta.game_ms), DU(five.delta.physics_us),
+        DU(five.delta.vcycles), DU(five.delta.clock_reset));
+    LOG("diag ratios seq %llu: game_ms/raw=%u/1000 game_ms/active=%u/1000 physics/raw=%u/1000 "
+        "physics/active=%u/1000 active_valid=%d\n", DU(seq),
+        hdm_ratio1000(five.delta.game_ms * 1000u, five.wall_us), hdm_ratio1000(five.delta.game_ms * 1000u, five.active_us),
+        hdm_ratio1000(five.delta.physics_us, five.wall_us), hdm_ratio1000(five.delta.physics_us, five.active_us),
+        five.active_us != 0);
+    for (int k = 0; k < HDM_KINDS; k++)
+        LOG("diag display seq %llu %s: request=%llu accepted=%llu error=%llu observed=%llu unobserved_unknown=%llu "
+            "accepted_rate10=%u observed_rate10=%u denominator=%s\n", DU(seq),
+            k == HDM_GAME ? "game" : k == HDM_MENU ? "menu" : "movie", DU(five.delta.attempt[k]),
+            DU(five.delta.accepted[k]), DU(five.delta.error[k]), DU(five.delta.observed[k]), DU(five.delta.unobserved[k]),
+            hdm_rate10(five.delta.accepted[k], k == HDM_GAME ? five.active_us : five.wall_us),
+            hdm_rate10(five.delta.observed[k], k == HDM_GAME ? five.active_us : five.wall_us),
+            k == HDM_GAME ? "active" : "raw");
+    LOG("diag osd seq %llu: last1_wall_us=%llu active_us=%llu game_req10=%u game_obs10=%u tick10=%u; "
+        "cumulative_balance=%d pending_seq=%llu kind=%d invalid_observation=%llu\n", DU(seq), DU(one.wall_us),
+        DU(one.active_us), hdm_rate10(one.delta.accepted[HDM_GAME], one.active_us),
+        hdm_rate10(one.delta.observed[HDM_GAME], one.active_us), hdm_rate10(one.delta.ticks, one.active_us),
+        five.balanced, DU(five.pending_seq), five.pending_kind, DU(five.delta.obs_invalid));
+#undef DU
+}
 
 /* ------------------------------------------------------------------ clock log windows */
 typedef struct {
@@ -221,6 +354,7 @@ void hle_bl_tick(void)
         }
     }
     double now = hle_host_seconds();
+    diag_tick();                                          /* one boundary for all NEW diagnostic snapshots: after cap */
     int clk = game_clock_s();
     if (clk >= 0 && clk_prev >= 0) {                     /* a frame advances the clock by <= 18 game s (300 ms); */
         int dc = (clk - clk_prev + 86400) % 86400;       /* more = the game set the time (script, load, sleep): skip */
@@ -280,8 +414,22 @@ void hle_bl_rt_sync(void)
     st_jumps++;
 }
 
+static void diag_final(void)
+{
+    if (!hle_diag_metrics_on || !diag_lock()) return;
+    HdmCounts t = diag_state.total;
+    uint64_t pending = diag_state.pending_seq;
+    int kind = diag_state.pending_kind, balanced = hdm_balanced(&diag_state);
+    diag_unlock();
+    for (int k = 0; k < HDM_KINDS; k++)
+        LOG("diag totals %s: request=%llu accepted=%llu error=%llu observed=%llu unobserved_unknown=%llu; "
+            "pending=%d balance=%d\n", k == HDM_GAME ? "game" : k == HDM_MENU ? "menu" : "movie",
+            (unsigned long long)t.attempt[k], (unsigned long long)t.accepted[k], (unsigned long long)t.error[k],
+            (unsigned long long)t.observed[k], (unsigned long long)t.unobserved[k], pending && kind == k, balanced);
+}
 void hle_bl_report(void)
 {
+    diag_final();
     if (!inited || (!hle_bl_mode && !o_cap && !o_log_s)) return;
     if (o_log_s && w_on) {
         Snap b;

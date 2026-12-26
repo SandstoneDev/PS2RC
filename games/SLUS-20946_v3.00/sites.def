@@ -1,0 +1,30 @@
+/* sites.def - calls inside translated functions routed through an HLE handler (ps2rc/pipeline/prepare_gen.py --sites).
+ *   SITE(function, return address, handler): the call of `function` whose return address (call address + 8) is
+ *   given calls handler(c, target) instead of its target. Addresses: 8 lowercase hex digits (facts of the boot
+ *   program: where the world update calls what). Handlers: src/hle_far.c (the far-entity policy).
+ */
+SITE(00283810, 002839a8, far_site_frame)        /* world update: the call before the moving-entity passes */
+SITE(00283810, 00283a28, far_site_control)      /* world update: per-entity control call (vtable +48) */
+SITE(00283810, 00283b48, far_site_coll_begin)   /* world update: opens the collision section (0x595B10) */
+SITE(00283810, 00283ef0, far_site_coll_end)     /* world update: closes the collision section (0x595B50) */
+/* night levers + the clock test aid (src/hle_ce.c; all default off = the call runs as translated) */
+SITE(002433d0, 00243690, ce_site_daycolour)     /* game step: the time-of-day colour update (x_clock) */
+SITE(00246ee0, 00246f20, ce_site_coronas)       /* effects step: the corona pass (x_cbatch) */
+SITE(0022fa60, 0022fabc, ce_site_lights)        /* entity pre-render: the entity's 2D-effect lights (x_lamp) */
+SITE(00167e00, 00167ee0, ce_site_lights)        /* the other pre-render with entity lights (x_lamp) */
+SITE(0029a150, 0029b4dc, ce_site_pool)          /* entity lights: light pool store, lit (x_lpool) */
+SITE(0029a150, 0029b53c, ce_site_pool)          /* entity lights: light pool store, dimmed (x_lpool) */
+/* the HUD on the PSP screen (src/hle_hud.c): the element calls of the HUD draw 0x2B00B0 */
+SITE(002b00b0, 002b01c4, hud_site_tr)           /* clock / health / armour / money / weapon / ammo 0x2AB410 */
+SITE(002b00b0, 002b01cc, hud_site_tr)           /* wanted level 0x2AA3E0 */
+SITE(002b00b0, 002b01e8, hud_site_br)           /* vehicle name 0x2AD570 */
+SITE(002b00b0, 002b01f0, hud_site_br)           /* area name 0x2ADA70 */
+SITE(002b00b0, 002b026c, hud_site_bl)           /* the player's stats panel (instead of the radar) 0x2ABC10 */
+SITE(002b00b0, 002b027c, hud_site_radar)        /* radar 0x2AC870 */
+SITE(002b00b0, 002b02a0, hud_site_radar)        /* ring around the radar 0x2AC600 */
+SITE(002b00b0, 002b02fc, hud_site_c)            /* script texts (any position) 0x2AEC70 */
+SITE(002b00b0, 002b0310, hud_site_c)            /* subtitles / dialogue line 0x2AEE90 */
+SITE(002b00b0, 002b0318, hud_site_tl)           /* help text box 0x2ADF70 */
+SITE(002b00b0, 002b0320, hud_site_c)            /* big / success messages 0x2AF7A0 */
+SITE(002b00b0, 002b0328, hud_site_c)            /* 0x2AF130 */
+SITE(002b00b0, 002b0330, hud_site_c)            /* 0x2AF540 */

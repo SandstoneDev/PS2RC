@@ -41,6 +41,17 @@ def estimate(conv):
     movies_ok, _why = conv.movies_possible()
     movies = MOVIES_BYTES if movies_ok and o.movies != "skip" else 0
     out_bytes = stage_bytes + EBOOT_BYTES + boot_size + meta + movies
+    atomic = getattr(o, "output_format", "eboot") == "iso"
+    work_bytes = WORK_BYTES
+    stage_existing = 0
+    if atomic:
+        stage_budget = out_bytes + 256 * 1024
+        # ISO contains two distinct boot extents in addition to the preserved
+        # PBP asset. Reserve the 16-sector alignment upper bound for every file.
+        count = len(conv.stager.selection(audio, conv.ident.boot)) + 24
+        out_bytes = stage_budget + 2 * EBOOT_BYTES + count * 32768 + 65536
+        work_bytes += stage_budget
+        stage_existing = min(stage_budget, _present_bytes(conv.folder_dir))
     jobs = max(1, int(o.jobs))
     eff = min(jobs, max(1, (os.cpu_count() or jobs)))
     t_compile = COMPILE_CPU_SECONDS / max(1.0, eff * 0.75) + T_LINK
@@ -48,13 +59,19 @@ def estimate(conv):
     steps = {"analysis": T_ANALYSIS, "translate": 0 if o.translation else T_TRANSLATE,
              "extras": T_EXTRAS, "prepare": T_PREPARE, "compile": t_compile, "stage": t_copy,
              "movies": T_MOVIES if movies else 0, "verify": out_bytes / VERIFY_BYTES_PER_S if o.manifest else 5}
+    if atomic:
+        steps["iso"] = out_bytes / COPY_BYTES_PER_S + out_bytes / VERIFY_BYTES_PER_S
     total = sum(steps.values())
     text = ("estimate: output folder %.2f GB (disc files %.2f GB, audio %s, movies %s), work folder about %.1f GB; "
             "time about %s on a 12-thread PC (compile with %d jobs about %s; slower PCs: up to 3x, Unknown)"
-            % (out_bytes / 1e9, stage_bytes / 1e9, o.audio, "yes" if movies else "no", WORK_BYTES / 1e9,
+            % (out_bytes / 1e9, stage_bytes / 1e9, o.audio, "yes" if movies else "no", work_bytes / 1e9,
                _fmt_t(total), jobs, _fmt_t(t_compile)))
-    return {"out_bytes": int(out_bytes), "stage_bytes": int(stage_bytes), "work_bytes": int(WORK_BYTES),
-            "seconds": int(total), "steps": {k: int(v) for k, v in steps.items()}, "text": text}
+    if atomic:
+        text += ("; ISO about %.2f GB, owned staging/work about %.2f GB; atomic rebuild needs space for a complete "
+                 "new image while the previous image stays intact" % (out_bytes / 1e9, work_bytes / 1e9))
+    return {"out_bytes": int(out_bytes), "stage_bytes": int(stage_bytes),
+            "seconds": int(total), "steps": {k: int(v) for k, v in steps.items()}, "text": text,
+            "work_bytes": int(work_bytes), "atomic_output": atomic, "stage_existing_bytes": int(stage_existing)}
 
 
 def _existing(path):
@@ -82,9 +99,14 @@ def _present_bytes(path):
 def check_disk(est, out, work):
     """Raise when the free space of the drive(s) is below what is still to be written (+5 %)."""
     need = {}
-    for path, want in ((out, est["out_bytes"]), (work, est["work_bytes"])):
+    for kind, path, want in (("out", out, est["out_bytes"]), ("work", work, est["work_bytes"])):
         root = os.path.splitdrive(os.path.abspath(path))[0] or "/"
-        left = max(0, want - _present_bytes(path))
+        if est.get("atomic_output"):
+            # Existing ISO bytes are not free space for its .incoming replacement.
+            credit = 0 if kind == "out" else est.get("stage_existing_bytes", 0)
+        else:
+            credit = _present_bytes(path)
+        left = max(0, want - credit)
         need.setdefault(root, [0, _existing(path)])
         need[root][0] += left
     for root, (left, probe) in need.items():

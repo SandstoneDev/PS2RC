@@ -23,6 +23,7 @@
 #include "hle.h"
 #include "hle_cfg.h"                 /* the shared ps2rc.cfg table */
 #include "hle_padmap.h"              /* the player's mapping (pure C, host-tested) */
+#include "hle_script_clock.h"
 
 _Static_assert(PM_SELECT == PSP_CTRL_SELECT && PM_START == PSP_CTRL_START && PM_UP == PSP_CTRL_UP &&
                PM_RIGHT == PSP_CTRL_RIGHT && PM_DOWN == PSP_CTRL_DOWN && PM_LEFT == PSP_CTRL_LEFT &&
@@ -58,10 +59,11 @@ void hle_pad_reconfig(void)
     if (pad_map.notes[0]) LOG("controls notes: %s\n", pad_map.notes);
 }
 
-/* run option pad_script=T0-T1:MASK,... - scripted presses by virtual time (seconds; MASK = PS2 bits as returned),
+/* run option pad_script=T0-T1:MASK,... - seconds on script_clock (default virtual;
+   opt-in gameplay = active wall time after first mainloop; MASK = PS2 bits as returned),
    ORed into the PSP buttons: the host's --pad on the PSP, for deterministic PPSSPP runs (e.g. into the pause menu) */
 #define MAX_PAD_EV 32
-static struct { double t0, t1; uint16_t m; int16_t lx, ly; } pad_ev[MAX_PAD_EV];
+static struct { double t0, t1; uint16_t m; int16_t lx, ly; unsigned state; } pad_ev[MAX_PAD_EV];
 /* "T0-T1:MASK@XX,YY" also holds the LEFT stick at XX,YY (hex, 80 = centre) for the interval, as the host's --pad -
    scripted gameplay for A/B runs */
 static int n_pad_ev;
@@ -152,10 +154,10 @@ uint16_t hle_plat_pad_read(uint8_t sticks[4])
     uint32_t b = p.Buttons;
     if (hle_menu_pad_filter) b = hle_menu_pad_filter(b);
     uint16_t m = 0;
+    double script_t = n_pad_ev ? hle_plat_script_seconds() : -1.0;
     if (n_pad_ev) {
-        double t = (double)hle_vtime / EE_HZ;
         for (int i = 0; i < n_pad_ev; i++)
-            if (t >= pad_ev[i].t0 && t < pad_ev[i].t1) m |= pad_ev[i].m;
+            if (script_t >= 0 && script_t >= pad_ev[i].t0 && script_t < pad_ev[i].t1) m |= pad_ev[i].m;
     }
     int ctx = pad_map.has_car ? hle_pack_pad_context() : 0;
     if (ctx != pad_ctx && pad_map.has_car) {
@@ -168,12 +170,26 @@ uint16_t hle_plat_pad_read(uint8_t sticks[4])
     }
     m |= padmap_apply(&pad_map, &pad_tap, b, p.Lx, p.Ly, hle_frame, ctx, sticks);
     if (n_pad_ev) {                                  /* scripted left stick */
-        double t = (double)hle_vtime / EE_HZ;
         for (int i = 0; i < n_pad_ev; i++)
-            if (pad_ev[i].lx >= 0 && t >= pad_ev[i].t0 && t < pad_ev[i].t1) {
+            if (script_t >= 0 && pad_ev[i].lx >= 0 && script_t >= pad_ev[i].t0 && script_t < pad_ev[i].t1) {
                 sticks[2] = (uint8_t)pad_ev[i].lx;
                 sticks[3] = (uint8_t)pad_ev[i].ly;
             }
+        /* Log actual delivered analog after overlap precedence/mapping, including
+           release and missed intervals. Loading an event is not execution proof. */
+        for (int i = 0; i < n_pad_ev; i++) {
+            const char *event = NULL;
+            if (script_t < 0) continue;
+            if (script_t >= pad_ev[i].t0 && script_t < pad_ev[i].t1 && !pad_ev[i].state) {
+                pad_ev[i].state = 1; event = "start";
+            } else if (script_t >= pad_ev[i].t1 && pad_ev[i].state < 2) {
+                event = pad_ev[i].state ? "end" : "missed"; pad_ev[i].state = 2;
+            }
+            if (event) LOG("pad script: event=%d %s clock=%s time=%.6f range=%.6f-%.6f buttons=%04x left=%02x,%02x vtime=%.6f mainloop=%llu\n",
+                i + 1, event, hle_plat_script_clock(), script_t, pad_ev[i].t0, pad_ev[i].t1,
+                (unsigned)m, (unsigned)sticks[2], (unsigned)sticks[3], (double)hle_vtime / EE_HZ,
+                (unsigned long long)hle_mainloop_iters);
+        }
     }
     if (m != pad_last && m && pad_logged < 40) {     /* the first presses, for the log */
         pad_logged++;

@@ -48,7 +48,7 @@ def test_converter_on_the_example_pack(tmp_path):
     events = []
     prog.listeners.append(events.append)
     out = tmp_path / "out"
-    res = Conversion(Options(str(iso), str(out), repo=ROOT, splash=False, audio="none", movies="skip",
+    res = Conversion(Options(str(iso), str(out), repo=ROOT, work=str(tmp_path / "convert_work"), splash=False, audio="none", movies="skip",
                              title="Example via the converter", jobs=os.cpu_count()), prog).run()
     folder = res["folder"]
     assert os.path.basename(folder) == "PS2RC_EXAMPLE"
@@ -60,3 +60,45 @@ def test_converter_on_the_example_pack(tmp_path):
     assert p["DATA.PSP"][:4] == b"\x7fELF"
     assert "audio=0" in open(os.path.join(folder, "ps2rc.cfg")).read()
     assert any(ev[0] == "warn" and "elf_sha256" in ev[1] for ev in events)      # the example pack has no [verify]
+
+    import json
+    manifest_path = os.path.join(folder, "ps2rc_manifest.json")
+    assert json.loads(open(manifest_path).read())["options"]["audience"] == "general-psp"
+    assert b"PS2RC_PHYSICAL_PSP_GUARD_V1" not in p["DATA.PSP"]
+    private = Conversion(Options(str(iso), str(out), repo=ROOT, work=str(tmp_path/"convert_work"), update=True,
+                                 audience="private-qa", splash=False, audio="none", movies="skip",
+                                 title="Example via the converter", jobs=os.cpu_count()), Progress()).run()
+    assert json.loads(open(manifest_path).read())["options"]["audience"] == "private-qa"
+    assert b"PS2RC_PHYSICAL_PSP_GUARD_V1" not in Pbp.read(os.path.join(private["folder"],"EBOOT.PBP"))["DATA.PSP"]
+
+    # A warm private cache must rebuild and package the official guard. Test artwork
+    # is synthetic, with no owner image or installed font dependency.
+    assets = tmp_path / "guard_assets.h"
+    header = ['#define HLE_GUARD_SOURCE_SHA256 "synthetic-test-image"',
+              "#define HLE_GUARD_WARNING_W 1", "#define HLE_GUARD_WARNING_H 1",
+              "static const unsigned char hle_guard_warning[1] = {255};"]
+    assets.write_text("\n".join(header))
+    official = Conversion(Options(str(iso), str(out), repo=ROOT, work=str(tmp_path/"convert_work"), update=True,
+                                  audience="physical-psp", guard_assets=str(assets), splash=False, audio="none", movies="skip",
+                                  title="Example via the converter", jobs=os.cpu_count()), Progress()).run()
+    import json
+    manifest = json.loads(open(os.path.join(official["folder"], "ps2rc_manifest.json")).read())
+    assert manifest["options"]["audience"] == "physical-psp"
+    before = p["DATA.PSP"]
+    after = Pbp.read(os.path.join(official["folder"], "EBOOT.PBP"))["DATA.PSP"]
+    assert before != after and b"ps2rc_env_exit" in after and b"ps2rc_env_exit" not in before
+    assert manifest["options"]["guard_assets_sha256"]
+
+    # Genuine SDK user PRX proof, separate from the unchanged ET_EXEC route.
+    # No emulator or physical device is involved in this packaging check.
+    image = Conversion(Options(str(iso), str(out), repo=ROOT, work=str(tmp_path / "convert_work"),
+                               output_format="iso", audience="private-qa", splash=False, audio="none",
+                               movies="skip", title="Example via the converter", jobs=os.cpu_count()), Progress()).run()
+    from ps2rc.convert.psp_iso import inspect_iso, read_iso_file, validate_prx
+    prx_pbp = Pbp.read(os.path.join(image["folder"], "EBOOT.PBP"))
+    assert validate_prx(prx_pbp["DATA.PSP"])["elf_type"] == 0xFFA0
+    inspected = inspect_iso(image["artifact_path"])
+    assert inspected["manifest"]["memsize"] == Sfo.parse(p["PARAM.SFO"]).get("MEMSIZE")
+    assert read_iso_file(image["artifact_path"], "PSP_GAME/SYSDIR/EBOOT.BIN") == prx_pbp["DATA.PSP"]
+    assert read_iso_file(image["artifact_path"], "PSP_GAME/USRDIR/BOOT.CFG") == \
+        open(os.path.join(official["folder"], "BOOT.CFG"), "rb").read()

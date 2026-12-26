@@ -106,10 +106,13 @@ V5_Y3RXW = V5_Y3RX | {"vwt"}
 #              v<n>_<k> with vfloc) instead of the context: no 128-bit context round trip per instruction. The context
 #              copies follow the q128 rules (written where the ABI makes them observable)
 V5_Y3RXM = V5_Y3RXW | {"mloc"}
+#   mlocu      opt-in PEXTUW on the same q128 locals. PCPYUD is held back: the
+#              combined experiment changed game RAM padding and loop counts.
+V5_Y3RXMU = V5_Y3RXM | {"mlocu"}
 V5_LEVELS = {"v5s1": V5_S1, "v5s2": V5_S2, "v5s3": V5_S3, "v5s4": V5_S4}  # the variants of the PoC harnesses
 V5_STEPS = dict(V5_LEVELS, v5s3a=V5_S3A, v5s4y1=V5_Y1, v5s4y2=V5_Y2, v5s4y3=V5_Y3,   # + size steps + speed steps
                 v5s4y2r=V5_Y2R, v5s4y3r=V5_Y3R, v5s4y3x=V5_Y3X, v5s4y3rx=V5_Y3RX,        # + return / argument widths
-                v5s4y3rxw=V5_Y3RXW, v5s4y3rxm=V5_Y3RXM)                                # + VF write-through, MMI locals
+                v5s4y3rxw=V5_Y3RXW, v5s4y3rxm=V5_Y3RXM, v5s4y3rxmu=V5_Y3RXMU)         # + upper-half shuffles (opt-in)
 # lever rlive: driver settings (ps2rc/pipeline/translate.py --rlive) - on: apply to the next emit_units call(s) whose
 #   unit name is in `units` (the driver sets the pack's main unit); full / indirect: guest addresses (see
 #   analysis.retdemand.solve); stats: filled in
@@ -685,16 +688,19 @@ _MLOC_MMI = frozenset({"pcpyld", "pextlw", "prot3w"})        # lever mloc: the w
 # lever mlocx (experimental, in no variant): also these. Host 2026-10-15: guest-identical except 9 fewer loop
 # back-edges in the boot (an MMI string scan + the render driver together; outputs equal) - cause Unknown
 _MLOCX_MMI = frozenset({"pcpyud", "pextuw", "pand", "por", "pxor", "pnor"})
+_MLOCU_MMI = frozenset({"pextuw"})
 
 
-def _mloc_op(op, ext=False):
+def _mloc_op(op, ext=False, upper=False):
     """Lever "mloc": an MMI word shuffle (lever mlocx: also the bitwise ops / upper-half shuffles) or a QMTC2 / QMFC2
     that runs on the C locals."""
     m = op.mnem.split(".")[0]
-    return (op.cls == "mmi" and (m in _MLOC_MMI or (ext and m in _MLOCX_MMI))) or         (op.cls == "cop2" and m in ("qmtc2", "qmfc2"))
+    return (op.cls == "mmi" and (m in _MLOC_MMI or (ext and m in _MLOCX_MMI)
+                                or (upper and m in _MLOCU_MMI))) or \
+           (op.cls == "cop2" and m in ("qmtc2", "qmfc2"))
 
 
-def _q128_ops(f, drop=frozenset(), mloc=False, mlocx=False):
+def _q128_ops(f, drop=frozenset(), mloc=False, mlocx=False, mlocu=False):
     """Lever "q128": {address: Op} of the 128-bit instructions that run on C locals (LQ, SQ and the 128-bit move
     idiom paddub/por d,s,zero; lever mloc: also the MMI word shuffles / bitwise ops and QMTC2 / QMFC2 of _mloc_op) and
     the registers whose upper halves then live in h<n> locals."""
@@ -703,7 +709,7 @@ def _q128_ops(f, drop=frozenset(), mloc=False, mlocx=False):
         op = f.op[a]
         if a in drop or op is None:
             continue
-        if op.cls not in ("lq", "sq", "move128") and not (mloc and _mloc_op(op, mlocx)):
+        if op.cls not in ("lq", "sq", "move128") and not (mloc and _mloc_op(op, mlocx, mlocu)):
             continue
         conv[a] = op
         if op.dst is not None:
@@ -919,7 +925,8 @@ def _plan(img, start, addrs, jump_tables, func_starts, narrow, levers, cache):
         narrow = frozenset()     # the width analysis models `j` as a tail call: no narrowing across its goto loops
     f = fn_cfg(img, start, addrs, jump_tables, func_starts) if cache else None
     drop = cs_pairs(f, jump_tables) if "nocs" in levers else frozenset()
-    conv, qloc = _q128_ops(f, drop, "mloc" in levers, "mlocx" in levers) if "q128" in levers else ({}, frozenset())
+    conv, qloc = _q128_ops(f, drop, "mloc" in levers, "mlocx" in levers, "mlocu" in levers) \
+        if "q128" in levers else ({}, frozenset())
     if conv and narrow:
         narrow = narrow - _q128_unnarrow(f, conv, narrow)
     return f, narrow, drop, conv, qloc

@@ -64,6 +64,12 @@ static struct {
    music audibly speed up on loading screens, where the sound arrives in bursts of up to seconds of virtual time.
    100 = never faster than 1x: the excess is cut instead (a drop at 4 x the target latency). */
 
+/* bit-identical speed-ups of the sound engine: audio_batch (voice-by-voice spans), audio_fast107 (the state-only engine on
+   the main core), audio_chunk (samples per lockstep chunk of the generated sound driver, iop/snd_glue.c) */
+static int opt_batch = 1, opt_fast = 1, opt_chunk = 256;
+/* iop/snd_glue.c, when the generated sound driver is linked */
+extern uint32_t sndd_chunk __attribute__((weak));
+
 static void read_cfg(void)
 {
     for (int ci = 0; ci < hle_cfg_count(); ci++) {    /* the shared table (hle_cfg.c), whole file */
@@ -86,6 +92,9 @@ static void read_cfg(void)
             else if (!strcmp(k, "audio_voices")) opt.voices = x < 0 ? 0 : x > 48 ? 48 : x;
             else if (!strcmp(k, "audio_log")) { extern int hle_audio_log_level; hle_audio_log_level = x; }   /* driver progress lines */
             else if (!strcmp(k, "audio_xref")) opt.xref = x != 0;
+            else if (!strcmp(k, "audio_batch")) opt_batch = x != 0;
+            else if (!strcmp(k, "audio_fast107")) opt_fast = x != 0;
+            else if (!strcmp(k, "audio_chunk")) opt_chunk = x < 64 ? 64 : x > 256 ? 256 : x;
             else if (!strcmp(k, "audio_me")) opt.me = x < 0 ? 0 : x > 2 ? 2 : x;
             else if (!strcmp(k, "audio_me_stall_ms")) opt.me_stall_ms = x < 50 ? 50 : x > 5000 ? 5000 : x;
             else if (!strcmp(k, "audio_me_hop_ms")) opt.me_hop_ms = x < 10 ? 10 : x > 500 ? 500 : x;
@@ -93,6 +102,7 @@ static void read_cfg(void)
             else if (!strcmp(k, "audio_me_sim")) opt.me_sim = x != 0;      /* emulator test: a thread plays the ME */
             else if (!strcmp(k, "audio_me_sim_hang")) opt.me_sim_hang = x < 0 ? 0 : x;   /* ... dead after N s */
             else if (!strcmp(k, "audio_me_sleep")) opt.me_sleep = x != 0;  /* sleep via ps2rc_exc.prx */
+            else if (!strcmp(k, "x_mejob")) hle_me_jobs_first(x != 0);    /* 3D job units before the queued audio renders */
         }
     }
 }
@@ -519,6 +529,7 @@ static void me_attach(void)
     A.reg->b.sink_user = 0;
     A.reg->b.tap = 0;
     A.reg->b.x_state_only = 0;
+    A.reg->b.x_fast107 = 0;                      /* for the state-only engine only */
     if (mode == ZMA_LIVE) {                      /* the output stage moves to the ME as it stands */
         A.reg->ring = A.ring;
         A.reg->st.ring = &A.reg->ring;
@@ -759,6 +770,10 @@ int hle_audio_psp_init(void (*log)(void *user, int level, const char *fmt, ...))
     A.e->interp = opt.interp_nearest ? SPU2_INTERP_NEAREST : SPU2_INTERP_LINEAR;
     A.e->mix_limit = (uint32_t)opt.voices;      /* the loudest N sounding voices are mixed; replies unaffected */
     A.e->x_ref = opt.xref;                       /* reference engine loops (A/B) */
+    A.e->x_fast107 = opt_fast;
+    A.e->x_batch = opt_batch;                    /* copied into the Media Engine's engine with the rest */
+    if (&sndd_chunk) sndd_chunk = (uint32_t)opt_chunk;
+    LOG("audio: speed keys: audio_batch=%d audio_fast107=%d audio_chunk=%d\n", opt_batch, opt_fast, opt_chunk);
     SnddConfig cfg;
     memset(&cfg, 0, sizeof cfg);
     cfg.io.user = NULL;
@@ -966,23 +981,30 @@ int hle_audio_psp_rpc(uint32_t fno, const void *send, uint32_t ssize, void *recv
    0.5 s (it stays: the channel is not released under it). Idempotent. */
 int hle_audio_psp_stop(void)
 {
+    static int stop_failed; /* report() also stops audio; a second stop must not hide its first failure */
     int ok = 1;
     if (A.thid >= 0) {
         A.quit = 1;
         for (int i = 0; i < 100 && A.running; i++) sceKernelDelayThread(5000);
-        if (!A.running) { sceKernelDeleteThread(A.thid); A.thid = -1; }
+        if (!A.running) {
+            SceUInt timeout = 500000;
+            if (sceKernelWaitThreadEnd(A.thid, &timeout) < 0 || sceKernelDeleteThread(A.thid) < 0) ok = 0;
+            else A.thid = -1;
+        }
         else ok = 0;
     }
-    if (ok && A.ch >= 0) { sceAudioChRelease(A.ch); A.ch = -1; }
+    if (ok && A.ch >= 0) { if (sceAudioChRelease(A.ch) < 0) ok = 0; else A.ch = -1; }
     if (A.me_state == ZME_ON || A.me_state == ZME_SLEEP) {   /* stop request, then held in reset */
         int acked = A.me_state == ZME_ON ? me_halt(100) : 1;
+        if (!acked) ok = 0;
         A.me_live_at_stop = A.me_state == ZME_ON && A.me_mode == ZMA_LIVE;   /* the ME had the output at the end */
         if (A.me_state == ZME_ON) A.me_live_us += now_us() - A.me_t0_us;
         A.me_state = ZME_STOPPED;
         zma_jobs_unbind(A.mctl, 0);
         LOG("audio: ME stopped (%s), held in reset\n", acked ? "acknowledged" : "no acknowledgement");
     }
-    return ok;
+    if (!ok) stop_failed = 1;
+    return !stop_failed;
 }
 
 void hle_audio_psp_report(void)

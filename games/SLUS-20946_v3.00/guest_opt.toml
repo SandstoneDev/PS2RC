@@ -1,0 +1,91 @@
+# Speed edits of single translated functions (ps2rc/pipeline/guest_opt.py describes the tables). They are applied on
+# the player's machine to the translation of his own disc; this file holds addresses, register facts and calls of our
+# runtime. Every edit has a run-option key (ps2rc_dev.cfg, 0 = the plain translation).
+
+# x_skip3b1: builds a list only a PS2 renderer path uses; its first act is to set the list's count to 0
+[[early_out]]
+fn = 0x003B1780
+key = "skip3b1"
+zero_words = [["gp", 4700]]
+
+# x_scrfast: one script command. The first call fills the handler table (flag byte at gp + 1260); all later calls skip
+# that block, but the full function saves and moves registers for it every time
+[[path_clone]]
+fn = 0x001FA8D0
+key = "scrfast"
+skip_to = 0x001FAE50
+guard = ["gp", 1260]
+inline = [0x00556D50]
+
+# x_col109: the triangle loop of one collision test; only VI1 is read after each micro program run
+[[vu0_thin]]
+fn = 0x00123770
+entry = 0x3A0
+calls = 2
+fresh = [12, 14, 15, 16, 17]
+keep_vi = [1]
+
+# x_sprdma: the two scratchpad transfers of the animation update start through the DMAC helpers directly;
+# x_sprram: the work is done on the arrays in RAM and neither transfer is made (r16 = the clump's data: +0 list, +8
+# number of frames, +16 the frame array; the stack table at r29 + 196 = the node arrays; r22 = quadwords per array)
+[[edit]]
+fn = 0x00102930
+decl = '''
+    int hle_sprram_begin(uint32_t frames, const uint32_t *node, uint32_t n, uint32_t qwc);
+    uint32_t hle_sprram_kick(R5900Ctx *c, int ch); uint32_t hle_sprram_poll(R5900Ctx *c, int ch);
+    void hle_sprram_chk_save(R5900Ctx *c, uint32_t frames, uint32_t nframes, const uint32_t *node, uint32_t n,
+                             uint32_t qwc, uint32_t vel, uint32_t sp);
+    void hle_sprram_chk_mid(R5900Ctx *c); void hle_sprram_chk_end(void);
+    uint32_t np_[12], nn_ = 0, fr_ = 0;     /* node arrays / frame array in RAM */
+    int sr_ = 0;                            /* 0 scratchpad, 1 RAM, 2 .. 4 the check's two passes */
+'''
+[[edit.seq]]
+first = -11232
+last = -11264
+ops = 7
+base = "r1"
+before = '''
+    fr_ = rmb_lw(m_, (uint32_t)r16, 16);
+    sr_ = hle_sprram_begin(fr_, np_, nn_, (uint32_t)r22);
+    if (sr_ == 1) {
+        hle_sprram_kick(c, 9);
+        f2 = 0x3f800000u; f0 = 0u; fcc_ = (u2f(f0) == F5(f21));
+    } else {
+'''
+after = "    }\n"
+[[edit.seq]]
+first = -12256
+last = -12288
+ops = 6
+base = "r1"
+before = '''
+    if (sr_ == 3) { hle_sprram_chk_mid(c); sr_ = 4; goto L_sr_again; }
+    if (sr_ == 1) hle_sprram_kick(c, 8);
+    else {
+'''
+after = "    }\n    if (sr_ == 4) hle_sprram_chk_end();\n"
+[[edit.subs]]                               # the node array of every blend is remembered
+find = '(fn_0010aaf0\(c\); r2 = \(int32_t\)c->r\[2\]\.d\[0\];)'
+with = '\1 np_[nn_++] = (uint32_t)r2;'
+[[edit.subs]]                               # the wait for the first transfer
+find = '(^L_00102c3c:;\n[^\n]*?)rmbx_lw\(c, m_, ([^\n]*?), 0\)'
+with = '\1(sr_ == 1 ? hle_sprram_poll(c, 9) : SQP(\2, 0))'
+[[edit.subs]]                               # the wait for the second one
+find = '(^L_00102f60:;\n[^\n]*?)rmbx_lw\(c, m_, ([^\n]*?), 0\)'
+with = '\1(sr_ == 1 ? hle_sprram_poll(c, 8) : SQP(\2, 0))'
+[[edit.subs]]                               # after the first wait: where the check's second pass starts
+find = '(^L_00102c3c:;\n(?:[^\n]*\n){4})(    r20 = )'
+with = '''\1    if (sr_ == 2) {
+        hle_sprram_chk_save(c, fr_, rmb_lw(m_, (uint32_t)r16, 8), np_, nn_, (uint32_t)r22,
+                            rmb_lw(m_, rmb_lw(m_, (uint32_t)r28, 176), 12), (uint32_t)r29);
+        sr_ = 3;
+    }
+L_sr_again:;
+\2'''
+[[edit.subs]]                               # the table entry becomes the RAM address
+find = '^    (rmbx_sb\(c, m_, [^\n]*r18\), -13, [^\n]*;)$'
+with = '    if (sr_ & 1) rmb_sw(m_, (uint32_t)r29 + 4 * (uint32_t)r20, 196, np_[r20]);\n    else \1'
+[[edit.subs]]                               # the frame array's address in the scratchpad -> in RAM
+find = '\br([14]) = (\(int32_t\)\(\(\(\(uint64_t\)\(int64_t\)r[12]\) \| 0x10ull\)\));'
+with = 'r\1 = (sr_ & 1) ? (int32_t)fr_ : \2;'
+count = 6

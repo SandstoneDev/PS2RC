@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2026 SandstoneDev
 // bake_font.cpp - host tool: bakes Dear ImGui's default font (ProggyClean, 13 px, by Tristan Grimmer, MIT) into
 // pimgui_font13.h: a 4-bit alpha texture (the PSP GE's T4 format, 16-entry CLUT, low nibble = left texel) and the
 // glyph table, so the PSP build needs neither the TTF nor stb_truetype (code + RAM + boot time).

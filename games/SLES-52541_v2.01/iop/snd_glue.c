@@ -39,6 +39,7 @@
 #define SNDD_GEN_LOAD_PRIO 8                  /* module_start runs above every driver thread */
 #define SNDD_GEN_STACK     (32u * 1024u)      /* host stack per IOP thread */
 
+uint32_t sndd_chunk = 256u;                 /* audio_chunk: 48 kHz samples per lockstep chunk (64..256) */
 extern const IopModule sndd_irx;            /* the generated module (build dir, never distributed) */
 
 /* ------------------------------------------------------------------ coroutines: platform */
@@ -392,7 +393,7 @@ int sndd_rpc(SndDrv *a, uint32_t fno, const uint8_t *send, uint32_t ssize, uint8
         if (s->advance && frame_ms) {
             uint32_t left = frame_ms * 48u;
             while (left) {
-                uint32_t n = left < 64u ? left : 64u;
+                uint32_t n = left < sndd_chunk ? left : sndd_chunk;
                 s->advance(s->user, n);
                 left -= n;
                 g_service(g);

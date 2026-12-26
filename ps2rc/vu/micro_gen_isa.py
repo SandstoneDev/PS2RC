@@ -81,7 +81,7 @@ class Op:
         if n in ("MOVE", "MR32"):
             if n == "MOVE":
                 return [(self.fs, self.dest)]
-            rot = ((self.dest << 1) | (self.dest >> 3)) & 0xF        # MR32: lane i reads lane (i + 1) & 3
+            rot = (self.dest >> 1) | ((self.dest & 1) << 3)        # MR32: lane i reads lane (i + 1) & 3 (x = bit 3)
             return [(self.fs, rot)]
         if n == "DIV" or n == "RSQRT":
             return [(self.fs, 8 >> self.fsf), (self.ft, 8 >> self.ftf)]

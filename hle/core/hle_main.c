@@ -251,6 +251,8 @@ static void watch_check(void)
 
 static unsigned limit_tick;
 volatile int hle_exit_requested;
+/* PSP developer chain: 1 due, -1 active (max_seconds remains a boot guard), 0 disabled/boot. */
+int hle_plat_chain_due(void) __attribute__((weak));
 void hle_check_limits(void)
 {
     hle_progress++;
@@ -260,6 +262,11 @@ void hle_check_limits(void)
         hle_exit(0);
     }
     if (hle_watch_n) watch_check();
+    int chain = hle_plat_chain_due ? hle_plat_chain_due() : 0;
+    if (chain > 0) {
+        hle_set_exit_reason("chain gameplay time limit reached");
+        hle_exit(0);
+    }
     if (hle_max_frames && hle_frame >= hle_max_frames) {
         LOG("frame limit reached (%llu)\n", (unsigned long long)hle_frame);
         hle_set_exit_reason("frame limit reached");
@@ -270,7 +277,7 @@ void hle_check_limits(void)
         hle_set_exit_reason("main-loop iteration limit reached");
         hle_exit(0);
     }
-    if ((++limit_tick & 1023) == 0 && hle_host_seconds() > hle_max_seconds) {
+    if ((++limit_tick & 1023) == 0 && chain >= 0 && hle_host_seconds() > hle_max_seconds) {
         LOG("host time limit reached (%d s)\n", hle_max_seconds);
         hle_set_exit_reason("host time limit reached");
         hle_exit(0);

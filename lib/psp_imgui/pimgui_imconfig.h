@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2026 SandstoneDev
 /* pimgui_imconfig.h - Dear ImGui compile-time configuration of psp_imgui (passed as IMGUI_USER_CONFIG).
  *
  * The vendored imgui/ files are unchanged; everything PSP-specific is decided here:

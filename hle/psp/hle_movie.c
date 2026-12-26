@@ -46,6 +46,7 @@ void hle_ge_movie_end(void) __attribute__((weak));
 #include "hle_cfg.h"                         /* the shared run-options table */
 #include "hle_movie.h"
 #include "hle_mem_psp.h"                      /* mem_volatile=1 */
+#include "hle_paths_psp.h"
 #include "hle_wavsrc.h"                     /* the sound of a video-only PMF from <NAME>.wav next to it */
 
 #define PACK 2048u                  /* the PSMF stream's unit (an MPEG-2 program stream pack) */
@@ -99,10 +100,10 @@ static void read_cfg(void)
             else if (!strcmp(k, "movie_skip")) opt_skip = atoi(v);
             else if (!strcmp(k, "movie_psm")) opt_8888 = strcmp(v, "5650") != 0 && strcmp(v, "565") != 0;
             else if (!strcmp(k, "movie_mem")) opt_mem_hole = !strcmp(v, "hole");
-            else if (!strcmp(k, "disc_dir") && *v && strlen(v) < sizeof opt_data_dir - 1)
+            else if (!strcmp(k, "disc_dir") && *v && strlen(v) < sizeof opt_data_dir - 1 && !hle_paths_bundle()->enabled)
                 snprintf(opt_data_dir, sizeof opt_data_dir, "%s%s", v, v[strlen(v) - 1] == '/' ? "" : "/");
-            else if (!strcmp(k, "movie_dir") && *v && strlen(v) + strlen(hle_plat_disc_root()) < sizeof opt_movie_dir - 1)
-                snprintf(opt_movie_dir, sizeof opt_movie_dir, "%s%s%s", strchr(v, ':') ? "" : hle_plat_disc_root(), v,
+            else if (!strcmp(k, "movie_dir") && *v && strlen(v) + strlen(hle_paths_asset_root()) < sizeof opt_movie_dir - 1)
+                snprintf(opt_movie_dir, sizeof opt_movie_dir, "%s%s%s", strchr(v, ':') ? "" : hle_paths_asset_root(), v,
                          v[strlen(v) - 1] == '/' ? "" : "/");
             else if (!strcmp(k, "movie_dump") || !strcmp(k, "movie_test_skip")) {
                 int skip = k[6] == 't';
@@ -427,7 +428,7 @@ int hle_movie_play(const char *guest_path, uint32_t skippable, uint32_t unskip_b
     if (!k) return 0;
     char path[320];
     if (opt_movie_dir[0]) snprintf(path, sizeof path, "%s%s.pmf", opt_movie_dir, name);   /* movie_dir: only there */
-    else snprintf(path, sizeof path, "%smovies/%s.pmf", opt_data_dir[0] ? opt_data_dir : hle_plat_disc_root(), name);
+    else snprintf(path, sizeof path, "%smovies/%s.pmf", opt_data_dir[0] ? opt_data_dir : hle_paths_asset_root(), name);
     uint64_t t0 = now_us();
     movie_seq++;
     unsigned free0 = (unsigned)(sceKernelTotalFreeMemSize() >> 10), maxb0 = (unsigned)(sceKernelMaxFreeMemSize() >> 10);

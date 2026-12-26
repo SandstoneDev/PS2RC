@@ -96,7 +96,9 @@ typedef struct ZmaJobs {
     volatile uint32_t rr;              /* ME: the next slot to try (round-robin) */
     volatile uint32_t over_counts;     /* main: 1 ms in ME Count units (0 = not calibrated yet: not counted) */
     volatile uint32_t idle_nops;       /* main (hle_me_jobs_idle): NOPs of the idle back-off, 0 = 8192 */
-    volatile uint32_t pad[12];
+    volatile uint32_t job_first;       /* main (x_mejob): 1 = a job unit before every queued RENDER command */
+    volatile uint32_t first_units;     /* ME: job units run ahead of a queued RENDER command (x_mejob) */
+    volatile uint32_t pad[10];
     ZmaJobSlot s[HLE_ME_JOBS];
 } ZmaJobs;
 _Static_assert(sizeof(ZmaJobSlot) == 32u && sizeof(ZmaJobs) == 64u + 32u * HLE_ME_JOBS, "ZmaJobs layout");

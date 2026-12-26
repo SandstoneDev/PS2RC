@@ -20,6 +20,10 @@ How (all decided at translation time, nothing interpreted at run time):
      only where the paths to that exit may have written it), the flag / Q producers as locals; a dispatcher
      `int SYM(R5900Ctx *c, uint32_t addr)` (byte address of the entry, as VCALLMS passes it; returns 1 for an
      unknown address) and `int SYM_is_code(const void *code, uint32_t nbytes)` (FNV-1a check of an uploaded copy).
+  4. Thin variants (`thin`, optional): the same subroutine for a caller that reads only a few VI registers of the
+     result and loads some VF registers again before every call. It stores just those VI, what the subroutine
+     itself may read from an earlier run (found by liveness) and what it writes on some of its paths only; SYM_thin_end() then runs the full version of the last
+     call once more on its own inputs, so the registers left behind are those of the real program.
   Not supported (refused with a message, never guessed): VU data memory (LQ/SQ/ILW/...), XGKICK/XTOP, EFU (P),
   status-flag instructions, FCSET, MAX/MINI/FTOI, the R register, a branch that reads a VI written by the integer
   op right before it, a branch in a delay slot, D/T bits, programs whose expansion does not converge.
@@ -383,6 +387,77 @@ def dataflow(nodes, root):
     return order, cin, win
 
 
+def _reads(n):
+    """keys an instruction instance reads (lanes, ACC, VI, I, flags / Q left by the caller)"""
+    m, out = n.m, set()
+    u, lo = m.up, m.lo
+    if u.base != "NOP":
+        for r, mk in u.vf_reads():
+            if r:
+                out |= {("vf", r, i) for i in _lanes(mk)}
+        if u.reads_acc():
+            out |= {("acc", 0, i) for i in range(4)}
+        if u.src2 == "i":
+            out.add(("I", 0, 0))
+        if u.src2 == "q" and n.q_src < 0:
+            out.add(("q", 0, 0))
+    if u.base == "CLIP":
+        out.add(("clip", 0, 0))
+    if lo is not None:
+        for r, mk in lo.vf_reads():
+            if r:
+                out |= {("vf", r, i) for i in _lanes(mk)}
+        nm = lo.name
+        src = []
+        if nm in ("IADD", "ISUB", "IAND", "IOR", "IBEQ", "IBNE"):
+            src = [lo.is_, lo.it]
+        elif nm in ("IADDI", "IADDIU", "ISUBIU", "IBLTZ", "IBGTZ", "IBLEZ", "IBGEZ", "JR", "JALR", "FMAND", "FMOR",
+                    "FMEQ", "MFIR"):
+            src = [lo.is_]
+        out |= {("vi", r, 0) for r in src if r}
+        if nm in ("FMAND", "FMOR", "FMEQ") and n.mac_src < 0:
+            out.add(("mac", 0, 0))
+        if nm in ("FCAND", "FCOR", "FCEQ", "FCGET") and n.clip_src < 0:
+            out.add(("clip", 0, 0))
+    return out
+
+
+def live_in(nodes, order, root):
+    """keys whose value at the entry the subroutine may read (MAC flags kept by OPMULA / OPMSUB count as read)"""
+    live = {v: set() for v in order}
+    changed = True
+    while changed:
+        changed = False
+        for v in reversed(order):
+            n = nodes[v]
+            out = set()
+            for _, t in n.succ:
+                if t is not None:
+                    out |= live[t]
+            new = _reads(n) | (out - _defs(n.m))
+            if new != live[v]:
+                live[v] = new
+                changed = True
+    return live[root]
+
+
+def maybe_written(nodes, order, root):
+    """keys written on some paths of the subroutine but not on all of them"""
+    every = set().union(*(_defs(nodes[v].m) for v in order))
+    must = {v: set(every) for v in order}
+    changed = True
+    while changed:
+        changed = False
+        for v in reversed(order):
+            n = nodes[v]
+            outs = [must[t] if t is not None else set() for _, t in n.succ]
+            new = (set.intersection(*outs) if outs else set()) | _defs(n.m)
+            if new != must[v]:
+                must[v] = new
+                changed = True
+    return every - must[root]
+
+
 # ---------------------------------------------------------------------------------------------- C emission
 def _v(r, i):
     return "vf%d%s" % (r, XYZW[i])
@@ -407,7 +482,8 @@ class Emit:
             v = "acc" + XYZW[i]
         return v if key in clean else "CLF(%s)" % v
 
-    def entry_fn(self, entry):
+    def entry_fn(self, entry, thin=None):
+        """thin: None, or (fresh VF registers, VI registers the caller reads)"""
         ex = Expander(self.p)
         root = ex.expand(entry)
         nodes = ex.nodes
@@ -439,9 +515,18 @@ class Emit:
                 clip_need.add(n.clip_src)
             if n.m.up.src2 == "q" and n.m.up.base != "NOP":
                 q_need.add(n.q_src)
-            if n.exit_st is not None:
+            if n.exit_st is not None and thin is None:
                 mac_bits[n.exit_st.run_mac] = 0xFF
                 q_need.add(n.exit_st.q_run)
+        # a thin variant stores MAC flags / Q only when the last call may leave them to an earlier one
+        exits = [nodes[v].exit_st for v in order if nodes[v].exit_st is not None]
+        self.thin_mac = thin is not None and any(x.run_mac < 0 for x in exits)
+        self.thin_q = thin is not None and any(x.q_run < 0 for x in exits)
+        for x in exits:
+            if self.thin_mac and x.run_mac >= 0:
+                mac_bits[x.run_mac] = 0xFF
+            if self.thin_q and x.q_run >= 0:
+                q_need.add(x.q_run)
         # OPMULA/OPMSUB keep the w bits of the previous MAC: that producer is needed for its w bits only
         changed = True
         while changed:
@@ -458,8 +543,26 @@ class Emit:
         mac_need = set(mac_bits)
         out = io.StringIO()
         w = out.write
-        fn = "%s_e%03x" % (self.sym, entry)
+        fn = "%s_e%03x%s" % (self.sym, entry, "" if thin is None else "_thin")
+        self.keep = None
+        if thin is not None:
+            live = live_in(nodes, order, root)
+            fresh, vis = thin
+            if live & {("mac", 0, 0), ("q", 0, 0)} or (-1 in mac_need) or (-1 in q_need):
+                raise Unsupported("0x%03x: a thin variant of a program that reads the caller's MAC flags / Q" % entry)
+            missing = [r for r in fresh if not any(k[0] == "vf" and k[1] == r for k in live)]
+            if missing:
+                raise Unsupported("0x%03x: VF %s are not inputs of the program" % (entry, missing))
+            self.keep = {k for k in live if not (k[0] == "vf" and k[1] in fresh)} | {("vi", r, 0) for r in vis}
+            # what the last call may leave unwritten comes from an earlier call: every call stores it
+            self.keep |= {k for k in maybe_written(nodes, order, root) if not (k[0] == "vf" and k[1] in fresh)}
+            self.saved = sorted(k for k in self.keep if k in live)
+        if self.keep is not None:
+            w("static u32 %s_sv[%d];\n" % (fn, max(len(self.saved), 1)))
         w("static void %s(R5900Ctx *c)\n{\n" % fn)
+        if self.keep is not None:
+            for i, k in enumerate(self.saved):
+                w("    %s_sv[%d] = %s;\n" % (fn, i, self.field(k)))
         vfl = sorted(k for k in uses if k[0] == "vf")
         accl = sorted(k for k in uses if k[0] == "acc")
         vil = sorted(k for k in uses if k[0] == "vi")
@@ -546,6 +649,32 @@ class Emit:
             w("#undef %s\n" % name)
         w("\n")
         return fn, out.getvalue(), len(order)
+
+    @staticmethod
+    def field(key):
+        """the R5900Ctx field of a key"""
+        kind, r, i = key
+        return {"vf": "c->vu0.vf[%d].w[%d]" % (r, i), "acc": "c->vu0.acc.w[%d]" % i, "vi": "c->vu0.vi[%d]" % r,
+                "I": "c->vu0.vi[21]", "clip": "c->vu0.vi[18]"}[kind]
+
+    def thin_fns(self, entry, fresh, vis):
+        """the thin variant of one entry + its end / check functions"""
+        keep_mode, self.mode = self.mode, "locals"
+        try:
+            name, src, n = self.entry_fn(entry, (tuple(fresh), tuple(vis)))
+        finally:
+            self.mode = keep_mode
+        full = "%s_e%03x" % (self.sym, entry)
+        out = [src, "/* %d values kept between the calls: %s */\n" % (len(self.keep), ", ".join(
+            "%s%s%s" % (k[0], k[1] or "", XYZW[k[2]] if k[0] in ("vf", "acc") else "") for k in sorted(self.keep)))]
+        out.append("static void %s_end(R5900Ctx *c)\n{\n%s    %s(c);\n}\n" % (
+            name, "".join("    %s = %s_sv[%d];\n" % (self.field(k), name, i) for i, k in enumerate(self.saved)), full))
+        out.append("/* one call both ways: how many of the kept values differ */\n"
+                   "static int %s_check(R5900Ctx *c)\n{\n    static R5900Ctx t;\n    int bad = 0;\n    t.vu0 = c->vu0;\n"
+                   "    %s(&t);\n    %s(c);\n%s    return bad;\n}\n\n" % (
+                       name, full, name, "".join("    bad += %s != %s;\n" % (self.field(k), self.field(k).replace("c->", "t."))
+                                                 for k in sorted(self.keep))))
+        return name, "".join(out)
 
     # one instruction instance
     def node(self, n, clean, w):
@@ -688,6 +817,9 @@ class Emit:
 
     def exit(self, n, written, w):
         st = n.exit_st
+        thin = self.keep is not None
+        if thin:
+            written = written & self.keep
         for kind, r, i in sorted(written):
             if self.mode != "locals" and kind in ("vf", "acc", "vi", "I"):
                 continue                               # already in the register file
@@ -701,13 +833,16 @@ class Emit:
                 w("    c->vu0.vi[21] = ireg;\n")
             elif kind == "clip":
                 w("    c->vu0.vi[18] = clip;\n")
-        if st.run_mac >= 0:
+        if st.run_mac >= 0 and (not thin or self.thin_mac):
             w("    c->vu0.vi[17] = mac_%03x;\n" % st.run_mac)
-        if st.q_run >= 0:
+        if st.q_run >= 0 and (not thin or self.thin_q):
             w("    c->vu0.vi[22] = B(q_%03x);\n" % st.q_run)
+        if thin:
+            w("    return;\n")
+            return
         w("    c->vu0.vi[26] = 0x%xu;\n    return;\n" % n.tpc)
 
-    def file(self, entries):
+    def file(self, entries, thin=()):
         out = io.StringIO()
         w = out.write
         h = 0xCBF29CE484222325
@@ -731,6 +866,20 @@ class Emit:
         for e, name in fns:
             w("    case 0x%x: %s(c); return 0;\n" % (8 * e, name))
         w("    default: return 1;\n    }\n}\n\n")
+        if thin:
+            names = []
+            for e, fresh, vis in thin:
+                if e not in entries:
+                    raise Unsupported("thin entry 0x%x is not in the entries" % (8 * e))
+                name, src = self.thin_fns(e, fresh, vis)
+                w(src)
+                names.append((e, name))
+            for suffix in ("", "_end", "_check"):
+                w("int %s_thin%s(R5900Ctx *c, uint32_t addr)\n{\n    switch (addr) {\n" % (self.sym, suffix))
+                for e, name in names:
+                    w("    case 0x%x: %s\n" % (8 * e, "return %s_check(c);" % name if suffix == "_check"
+                                               else "%s%s(c); return 0;" % (name, suffix)))
+                w("    default: return -1;\n    }\n}\n\n")
         w("int %s_is_code(const void *code, uint32_t nbytes)\n{\n" % self.sym)
         w("    const unsigned char *p = (const unsigned char *)code;\n    uint64_t h = 0xCBF29CE484222325ull;\n")
         w("    if (nbytes != %du) return 0;\n" % len(self.code))
@@ -777,13 +926,14 @@ MG_INLINE u32 macl(u32 r, int lane)
 """
 
 
-def translate(code, entries, sym, mode="memory"):
+def translate(code, entries, sym, mode="memory", thin=()):
     """microcode bytes, entry instruction indices, C name -> (C source, [(entry, instances)]).
     mode "memory": the VU0 register file stays in R5900Ctx (each lane read / written there, like the EE runtime's
     macro mode - cheap on the Allegrex's D-cache); "locals": every lane in a C local (loaded at the start, stored at
-    the exits) - fewer memory operations, more live values."""
+    the exits) - fewer memory operations, more live values.
+    thin: [(entry, fresh VF registers, VI registers read)] - see the module text, 4."""
     prog = decode_program(code)
-    return Emit(prog, sym, code, mode).file(entries)
+    return Emit(prog, sym, code, mode).file(entries, thin)
 
 
 # ---------------------------------------------------------------------------------------------- VIF0 chain
@@ -851,10 +1001,12 @@ def extract_mpg(read, chain, limit=4096):
 
 
 # ---------------------------------------------------------------------------------------------- converter entry point
-def generate(input_path, out_path, log=print, chain=None, entries=None, sym="vu0p", mode="memory", code_fnv64=None):
+def generate(input_path, out_path, log=print, chain=None, entries=None, sym="vu0p", mode="memory", code_fnv64=None,
+             thin=None):
     """ps2rc.convert "python" generator: input = the game's EE ELF (with `chain`, the VIF0 DMA chain address) or a raw
     microcode file (no chain); entries = VCALLMS byte addresses; writes the C file to out_path. code_fnv64 (hex
-    string): refuse microcode with another FNV-1a 64 (another game version)."""
+    string): refuse microcode with another FNV-1a 64 (another game version). thin: [{entry, fresh, keep_vi}] - the
+    thin variants (the module text, 4)."""
     if chain is not None:
         from ..image import load_elf
         code = extract_mpg(load_elf(input_path).read, int(chain, 0) if isinstance(chain, str) else chain)
@@ -874,7 +1026,8 @@ def generate(input_path, out_path, log=print, chain=None, entries=None, sym="vu0
         ents.append(v // 8)
     if not ents:
         raise Unsupported("no entries given")
-    src, stats = translate(code, ents, sym, mode)
+    src, stats = translate(code, ents, sym, mode,
+                           [(int(x["entry"]) // 8, x["fresh"], x["keep_vi"]) for x in thin or []])
     with open(out_path, "w", newline=chr(10)) as f:
         f.write(src)
     log("micro_gen: %d bytes of microcode, %s -> %s" % (len(code), ", ".join("entry 0x%x: %d instances" % (8 * e, n)

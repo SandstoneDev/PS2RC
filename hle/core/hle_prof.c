@@ -18,6 +18,7 @@
 #include <string.h>
 #include "hle.h"
 #include "hle_prof.h"
+#include "hle_cfg.h"
 
 #ifdef HLE_PSP
 #include <pspkernel.h>
@@ -425,7 +426,16 @@ static int pz_hw_now(uint64_t *tot, uint64_t *us) { return pz_hw && hle_plat_hw_
 /* ------------------------------------------------------------------ calibration + start */
 void hle_pz_init(void)
 {
-    if (!hle_pz_opt_on && hle_pz_opt_hw < 1) return;   /* prof_hw >= 1 implies prof=1 */
+    /* The opt-in clock-only probe uses the already armed kernel counters,
+       without enabling per-zone timing. Normal prof_hw behaviour is unchanged. */
+    if (!hle_pz_opt_on) {
+        const char *diag = hle_cfg_get("diag_clock");
+        if (diag && !strcmp(diag, "1")) {
+            hle_logf("PROF off: diag_clock=1 clock-only; kernel counter block remains independent\n");
+            return;
+        }
+    }
+    if (!hle_pz_opt_on && hle_pz_opt_hw < 1) return;   /* otherwise prof_hw >= 1 implies prof=1 */
     hle_pz_opt_on = 1;
     for (int z = 0; z < PZ_MAX; z++) { pz_ehead[z] = -1; pz_hwslot[z] = -1; pz_rate[z] = 1; }
     for (int z = 0; z < hle_pz_nguest && z < PZ_GUEST_MAX; z++) {

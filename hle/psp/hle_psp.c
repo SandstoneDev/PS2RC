@@ -35,6 +35,7 @@
 #include <malloc.h>
 #include <stdlib.h>
 #include <string.h>
+#include <errno.h>
 #include "hle.h"
 #include "hle_cfg.h"                 /* the shared ps2rc.cfg table */
 #include "hle_prof.h"                           /* build 22: profiler */
@@ -43,12 +44,20 @@
 #include "hle_mem_psp.h"                        /* memory mode diagnostics, volatile partition, heap_extra_kb */
 #include "hle_model_psp.h"                      /* PSP-1000 (32 MB) or a 64 MB model */
 #include "hle_aw_psp.h"                         /* results block / results_<seq>.txt / shots, cpu_clock_mhz */
+#include "hle_chain_psp.h"
+#include "hle_project_policy.h"
+#include "hle_script_clock.h"
+#include "hle_paths_psp.h"
+#include "hle_native_psp.h"
 /* profiler, PSP part (psp/hle_prof_psp.c): hardware counters through ps2rc_exc.prx, off unless ps2rc.cfg prof_hw >= 1 */
 int hle_psp_is_emulator(void);
+void hle_environment_gate(const char *dir);
+int hle_environment_is_blocked(void);
 Ps2rcPerfBlock *hle_psp_perf_block(void);
 void hle_psp_perf_status(char *out, unsigned n);
 int hle_psp_perf_shutdown(void);                /* -1 none, 1 left the module, 0 did not */
 void hle_psp_perf_exit_info(char *out, unsigned n);
+void hle_aw_clock_diag_probe(void (*log_line)(const char *)) __attribute__((weak));
 #ifdef HLE_HAVE_AUDIO_MODEL
 int hle_me_running(void);                       /* hle/psp/hle_me.c (AUDIO=1 only): an ME loop runs */
 int hle_me_stop(int timeout_ms);                /* ... exit request, wait, then held in reset (1 = acknowledged) */
@@ -84,12 +93,21 @@ void hle_ctx_swap_asm(uint32_t *save, const uint32_t *load);
 void hle_ctx_trampoline(void);
 
 static char dir[256];
+static HleChain chain_run;
+static char chain_handoff[HLE_CHAIN_TOKEN];
+static int chain_handoff_bad;
+static int chain_eligible, chain_io_failed;
+static uint64_t chain_excluded_us;
+static int script_clock_mode = -1;
+static SceUID watchdog_thid = -1, callback_thid = -1, main_thid = -1;
+static volatile int watchdog_quit;
+int hle_cdasync_shutdown(unsigned timeout_us) __attribute__((weak));
 /* run option disc_dir=<dir/> - where the game's data lives (the boot ELF, discmap.txt, iso_meta.bin, disc/), e.g. the
    main build's folder, so that A/B variant folders hold only EBOOT.PBP + the run options + ps2rc_exc.prx;
    empty (default) = the EBOOT's own folder. The run options, session.log, prof.bin, ps2rc_exc.prx stay in the EBOOT
    folder. */
 static char disc_dir[256];
-static const char *data_dir(void) { return disc_dir[0] ? disc_dir : dir; }
+static const char *data_dir(void) { return disc_dir[0] ? disc_dir : hle_paths_asset_root(); }
 static char log_path[320];
 static int log_ok;                          /* session.log could be created */
 static char logbuf[32768];
@@ -97,7 +115,7 @@ static volatile unsigned loglen;
 static volatile int log_busy;               /* the main thread is inside the log code (the watchdog does not commit) */
 static int log_sync = 1;                    /* boot: every line is committed to the card at once */
 static SceInt64 t0_us;
-static int opt_pace = 1, opt_stuck = 120, opt_screen = 1;
+static int opt_pace = 1, opt_stuck = 120, opt_screen = 0;
 static int opt_exit_auto;                   /* exit_auto=N - EMULATOR ONLY: exit N s after the end
                                                without X (PPSSPP checks of the exit sequence; ignored on the PSP) */
 static int opt_log_sync = 1;                /* log_sync=0: buffer while the guest runs */
@@ -111,6 +129,7 @@ static uint8_t *hole_lo, *hole_cur, *hole_hi;
 static uint8_t *pool_lo, *pool_cur, *pool_hi;   /* coroutine stacks: the bottom of the game thread's own stack */
 static uint8_t *thr_lo, *thr_hi;                /* the game thread's whole stack */
 static SceUID game_thid = -1;
+static SceUID guest_uid = -1;
 static unsigned free_kb_start, free_kb_window;
 static volatile int exiting;
 /* cfg heap_extra_kb=N (-1 / "max" = as much as the reserve allows) - the guest
@@ -170,6 +189,7 @@ static void io_mark(int s)
    (the screen showed it): the log's sceIoOpen failed once the game had its disc files open (PPSSPP allows more open
    files). A failed open now closes the least recently used disc file and retries; failures are counted. */
 static int vf_close_lru(void);
+static int vf_close_lru_log(void);
 static unsigned log_open_fails, log_open_recovered;
 static int log_open_err;
 
@@ -180,16 +200,16 @@ static void log_commit_unlocked(const char *s, unsigned n)
     for (int tries = 0; fd < 0 && (uint32_t)fd != 0x80010002u && tries < 4; tries++) {   /* not ENOENT */
         log_open_fails++;
         log_open_err = fd;
-        if (!vf_close_lru()) break;
+        if (!vf_close_lru_log()) break;
         fd = sceIoOpen(log_path, PSP_O_WRONLY | PSP_O_CREAT | PSP_O_APPEND, 0777);
         if (fd >= 0) log_open_recovered++;
     }
     if (fd >= 0) {
         io_mark(IO_LOG_WRITE);
-        sceIoWrite(fd, s, n);
+        if (sceIoWrite(fd, s, n) != (int)n) chain_io_failed = 1;
         io_mark(IO_LOG_CLOSE);
-        sceIoClose(fd);
-    }
+        if (sceIoClose(fd) < 0) chain_io_failed = 1;
+    } else chain_io_failed = 1;
     io_mark(IO_NONE);
 }
 
@@ -297,7 +317,7 @@ static void say(const char *fmt, ...)
    result / variant / floor lines, main-loop time, hitch summary, clock, result=) as one block in session.log ("| "
    prefixed: tools that parse the original lines do not see them twice) and in <EBOOT dir>results_<seq>.txt; the final
    screen as shot_<seq>_results.bmp (crash: _crash). Scripted runs only by default (mainloop_iterations > 0). */
-static int results_on(void) { return opt_results > 0 || (opt_results < 0 && hle_opt_mainloop_limit > 0); }
+static int results_on(void) { return opt_results > 0 || (opt_results < 0 && (hle_opt_mainloop_limit > 0 || chain_run.seen)); }
 
 static void say_line(const char *line) { say("%s", line); }
 
@@ -337,8 +357,9 @@ static void results_write(void)
     int ok = 0;
     if (fd >= 0) {
         ok = sceIoWrite(fd, hdr, hn) == hn && sceIoWrite(fd, b, len) == (int)len && sceIoWrite(fd, foot, fn) == fn;
-        sceIoClose(fd);
+        if (sceIoClose(fd) < 0) ok = 0;
     }
+    if (!ok || dropped) chain_io_failed = 1;
     int rm = fd >= 0 ? hle_aw_cap_files(dir, "results_", ".txt", opt_results_keep) : 0;
     LOG("results: %s %s (%u bytes)%s\n", path, fd < 0 ? "NOT created" : ok ? "written" : "write FAILED",
         (unsigned)(hn + len + fn), rm > 0 ? "; older results files deleted" : "");
@@ -352,6 +373,7 @@ static void results_shot(void)
     sceKernelDelayThread(100000);
     char why[256];
     int r = hle_aw_shot(dir, run_seq, results_tag, opt_results_keep, why, sizeof why);
+    if (r != 0) chain_io_failed = 1;
     LOG("results: final screen %s: %s\n", r == 0 ? "saved" : "NOT saved", why);
     log_flush_locked();
 }
@@ -363,7 +385,43 @@ double hle_host_seconds(void) { return (double)(sceKernelGetSystemTimeWide() - t
    them: one virtual timeline); the movie's real time is left out of the pacing, so the boot after it is paced
    as without it (hle_host_seconds keeps counting it) */
 static SceInt64 pace_shift_us;
-void hle_plat_pace_shift(uint64_t us) { pace_shift_us += (SceInt64)us; }
+void hle_plat_pace_shift(uint64_t us) { pace_shift_us += (SceInt64)us; chain_excluded_us += us; }
+uint64_t hle_plat_active_us(void)
+{
+    uint64_t now = (uint64_t)sceKernelGetSystemTimeWide();
+    now = now > chain_excluded_us ? now - chain_excluded_us : 0;
+    hle_chain_tick(&chain_run, now, hle_mainloop_iters != 0);
+    return chain_run.active_us;
+}
+const char *hle_plat_script_clock(void)
+{
+    if (script_clock_mode < 0) {
+        const char *v = hle_cfg_get("script_clock");
+        script_clock_mode = v && !strcmp(v, "gameplay");
+        if (v && strcmp(v, "gameplay") && strcmp(v, "virtual"))
+            LOG("script clock: unknown '%s'; virtual kept\n", v);
+        LOG("script clock: %s (pad_script + menu_auto; gameplay starts at first mainloop, excludes menu/movie, includes warmup)\n",
+            script_clock_mode ? "gameplay" : "virtual");
+    }
+    return script_clock_mode ? "gameplay" : "virtual";
+}
+double hle_plat_script_seconds(void)
+{
+    hle_plat_script_clock();
+    if (!script_clock_mode) return (double)hle_vtime / EE_HZ;
+    uint64_t us = hle_plat_active_us();
+    return hle_mainloop_iters ? (double)us / 1e6 : -1.0;
+}
+int hle_plat_chain_due(void)
+{
+    static unsigned poll;
+    /* Ordinary non-chain builds retain the no-timer-poll fast path. The
+       script mode is selected once before guest entry, not in this hot path. */
+    if ((!chain_run.seen || chain_run.invalid) && script_clock_mode != 1) return 0;
+    if (!(poll++ & 31u)) hle_plat_active_us();
+    if (!chain_run.seen || chain_run.invalid) return 0;
+    return chain_run.due ? 1 : hle_mainloop_iters ? -1 : 0;
+}
 /* (hle_bl.c): the pacing clock and moving it (x_pace lag forgiveness / alignment) */
 void hle_plat_pace_adjust(int64_t us) { pace_shift_us += (SceInt64)us; }
 uint64_t hle_plat_pace_now_us(void)
@@ -559,6 +617,18 @@ static int vf_close_lru(void)
     hle_plat_disc_unlock();
     return r;
 }
+/* the log holds log_sema here and the disc lock's owner may be waiting for it in LOG: bounded wait */
+static int vf_close_lru_log(void)
+{
+    SceUID me = sceKernelGetThreadId();
+    if (dl_sema < 0 || dl_owner == me || (game_thid >= 0 && me != game_thid)) return vf_close_lru();
+    SceUInt t = 1000000;
+    if (sceKernelWaitSema(dl_sema, 1, &t) < 0) return 0;
+    dl_owner = me; dl_depth = 1;
+    int r = vf_close_lru_locked();
+    hle_plat_disc_unlock();
+    return r;
+}
 static int vf_close_lru_locked(void)
 {
     int lru = -1;
@@ -576,6 +646,34 @@ static int vf_close_lru_locked(void)
 
 /* psp/hle_mcfs_psp.c: the memory card's file layer frees an fd the same way when its open hits the limit */
 int hle_psp_disc_close_lru(void) { return vf_close_lru(); }
+
+/* Checkpoint recovery closes only this readonly, reopenable virtual-disc table.
+ * Unlike the legacy cache helper, a failed SDK close must retain ownership.
+ * The game thread may acquire the recursive disc lock; another thread must
+ * already own it. Unknown/watchdog/utility/native/log handles are never used. */
+int hle_psp_disc_close_lru_checked(void)
+{
+    SceUID me = sceKernelGetThreadId();
+    if (!(game_thid >= 0 && me == game_thid) && !(dl_sema >= 0 && dl_owner == me)) return 0;
+    hle_plat_disc_lock();
+    int lru = -1;
+    for (int i = 0; i < nvf; i++)
+        if (vf[i].fd >= 0 && vf[i].path && (lru < 0 || vf[i].used < vf[lru].used)) lru = i;
+    int r = 0;
+    if (lru >= 0) {
+        int st = io_state, gt = me == game_thid;
+        if (gt) io_mark(IO_DISC_CLOSE);
+        r = sceIoClose(vf[lru].fd);
+        int er = errno;
+        if (gt) io_mark(st);
+        if (r >= 0) { vf[lru].fd = -1; nopen--; r = 1; }
+        hle_plat_disc_unlock();
+        errno = er;
+        return r;
+    }
+    hle_plat_disc_unlock();
+    return r;
+}
 
 static unsigned disc_open_fails;
 static int disc_open_err;
@@ -612,6 +710,9 @@ static int vf_ensure(int h)
 
 int hle_plat_open(const char *path)
 {
+    char resolved[512];
+    if (hle_paths_resolve_read(path,resolved,sizeof resolved)<0) return -1;
+    path=resolved;
     for (int i = 0; i < nvf; i++) if (strcmp(vf[i].path, path) == 0) return vf_ensure(i) ? i : -1;
     if (nvf >= MAX_VFILES) return -1;
     int h = nvf;
@@ -656,10 +757,11 @@ int hle_plat_write_file(const char *name, const void *data, size_t n)
     SceUID fd = sceIoOpen(path, PSP_O_WRONLY | PSP_O_CREAT | PSP_O_TRUNC, 0777);
     for (int tries = 0; fd < 0 && (uint32_t)fd != 0x80010002u && tries < 4 && vf_close_lru(); tries++)
         fd = sceIoOpen(path, PSP_O_WRONLY | PSP_O_CREAT | PSP_O_TRUNC, 0777);
-    if (fd < 0) return -1;
+    if (fd < 0) { chain_io_failed = 1; return -1; }
     int w = sceIoWrite(fd, data, n);
-    sceIoClose(fd);
-    return w == (int)n ? 0 : -1;
+    int closed = sceIoClose(fd);
+    if (w != (int)n || closed < 0) { chain_io_failed = 1; return -1; }
+    return 0;
 }
 const char *hle_plat_disc_root(void) { return dir; }
 
@@ -678,6 +780,61 @@ const char *hle_plat_fn_name(void *pc) { (void)pc; return NULL; }
    the card at once (log_sync = 1): a console that still switches off shows the last step it reached. Only the first
    caller runs it (the HOME callback thread and the game thread may both get here). */
 static volatile int exit_seq_owner;
+/* Verify our asynchronous EBOOT code has left before LoadExec; never terminate an unknown thread. */
+static int chain_workers_stop(void)
+{
+    int rc = hle_cdasync_shutdown ? hle_cdasync_shutdown(2000000) : 0;
+    watchdog_quit = 1;
+    if (watchdog_thid >= 0 && watchdog_thid != sceKernelGetThreadId()) {
+        SceUInt timeout = 2000000;
+        int joined = sceKernelWaitThreadEnd(watchdog_thid, &timeout);
+        if (joined < 0) rc = joined;
+        else if (sceKernelDeleteThread(watchdog_thid) < 0) rc = -1;
+        else watchdog_thid = -1;
+    }
+    return rc;
+}
+static int chain_workers_verify(void)
+{
+    extern char _ftext[], _fini[];
+    SceUID ids[128]; int count = 0;
+    int rc = sceKernelGetThreadmanIdList(SCE_KERNEL_TMID_Thread, ids, sizeof ids/sizeof ids[0], &count);
+    if (rc < 0 || count < 0 || count > (int)(sizeof ids/sizeof ids[0])) return -1;
+    for (int i=0;i<count;i++) {
+        if (ids[i] == sceKernelGetThreadId() || ids[i] == main_thid || ids[i] == callback_thid) continue;
+        SceKernelThreadInfo t; memset(&t,0,sizeof t); t.size=sizeof t;
+        if (sceKernelReferThreadStatus(ids[i],&t) < 0) return -1;
+        uintptr_t entry=(uintptr_t)t.entry;
+        if (entry >= (uintptr_t)_ftext && entry <= (uintptr_t)_fini) {
+            say("chain: residual EBOOT worker %s uid=%08x status=%x; NOT terminated\n",t.name,(unsigned)ids[i],t.status);
+            return -1;
+        }
+    }
+    return 0;
+}
+void hle_chain_psp_error(const char *why, int rc)
+{
+    char b[384];
+    int n = snprintf(b,sizeof b,"CHAIN STOP: %s; error=%08x. No retry.\n",why,(unsigned)rc);
+    pspDebugScreenInit();
+    pspDebugScreenPrintf("%s\nPress X for XMB.\n",b);
+    /* All normal outputs are already closed. Reopen ONLY to append this error. */
+    SceUID fd=sceIoOpen(log_path,PSP_O_WRONLY|PSP_O_CREAT|PSP_O_APPEND,0777);
+    if (fd >= 0) {
+        int wrote=sceIoWrite(fd,b,n), closed=sceIoClose(fd);
+        if (wrote != n || closed < 0) pspDebugScreenPrintf("Error log write/close FAILED.\n");
+        if (sceIoSync("ms0:",0) < 0) pspDebugScreenPrintf("Error log sync FAILED.\n");
+    } else pspDebugScreenPrintf("Cannot reopen error log: %08x\n",(unsigned)fd);
+}
+int hle_chain_psp_cancelled(void) { return hle_exit_requested || az_crashed || !chain_eligible; }
+static void chain_stop_wait(void)
+{
+    SceCtrlData p;
+    do { sceCtrlPeekBufferPositive(&p,1); sceKernelDelayThread(50000); } while (p.Buttons & PSP_CTRL_CROSS);
+    do { sceCtrlPeekBufferPositive(&p,1); sceKernelDelayThread(50000); } while (!(p.Buttons & PSP_CTRL_CROSS));
+    sceKernelExitGame();
+    for (;;) sceKernelDelayThread(1000000);
+}
 static void exit_sequence(const char *who)
 {
     int me = sceKernelGetThreadId();
@@ -686,6 +843,7 @@ static void exit_sequence(const char *who)
     exiting = 1;                                   /* the watchdog stops reporting */
     log_sync = 1;
     log_flush_locked();
+    hle_chain_stage(&chain_run,HLE_CHAIN_SAVE,chain_io_failed ? -1 : 0);
     say("exit 1/6 (%s): stopping the audio feeder thread + sceAudio channel, then any Media Engine loop\n", who);
 #ifdef HLE_HAVE_AUDIO_MODEL
     if (opt_az_exit || opt_az_marker) {            /* was a suspend asked for during the run? (power switch
@@ -704,20 +862,32 @@ static void exit_sequence(const char *who)
 #ifdef HLE_HAVE_AUDIO_MODEL
     a = hle_audio_psp_stop();                      /* audio_me: its ME loop is stopped + held in reset here */
 #endif
+    hle_chain_stage(&chain_run,HLE_CHAIN_AUDIO,a ? 0 : -1);
     int me_was = 0, me_ack = 0;
 #ifdef HLE_HAVE_AUDIO_MODEL                        /* hle_me.c is compiled only with AUDIO=1 (build.sh) */
     me_was = hle_me_running();                     /* any other ME user */
     me_ack = me_was ? hle_me_stop(100) : 0;
 #endif
+    int power_rc = 0;
+#ifdef HLE_HAVE_AUDIO_MODEL
+    if (chain_eligible||hle_paths_bundle()->enabled) { int held; power_rc = hle_me_power_shutdown(&held); }
+#endif
+    hle_chain_stage(&chain_run,HLE_CHAIN_ME,(me_was && !me_ack) || power_rc < 0 ? -1 : 0);
     say("exit 2/6: audio %s; Media Engine %s; GE (open frame list, queue, GE callbacks)\n",
         a ? "stopped" : "feeder did NOT stop within 0.5 s (left running, channel kept)",
         !me_was ? "not running (never started, or already stopped + held in reset)"
                 : me_ack ? "was running: stopped (acknowledged), held in reset"
                          : "was running: NO acknowledgement in 100 ms, held in reset");
     int g = hle_ge_shutdown ? hle_ge_shutdown() : 8;          /* 8: no GE back-end ("was off") */
+    hle_chain_stage(&chain_run,HLE_CHAIN_GE,(g & (4|16)) || (!(g & (2|8))) ? -1 : 0);
     say("exit 3/6: GE %s%s%s; hardware-counter thread\n", g & 8 ? "was off" : g & 4 ? "NOT idle in 0.5 s, queue reset"
         : "idle", g & 1 ? " (an open frame list was finished)" : "", g & 8 ? "" : ", GE callbacks removed");
+    int native_exit=hle_paths_bundle()->enabled;
+    int workers_rc = (chain_eligible||native_exit) ? chain_workers_stop() : 0;
+    if ((chain_eligible||native_exit) && workers_rc >= 0) workers_rc = chain_workers_verify();
+    hle_chain_stage(&chain_run,HLE_CHAIN_WORKERS,workers_rc);
     int pr = hle_psp_perf_shutdown();
+    hle_chain_stage(&chain_run,HLE_CHAIN_PROF,pr == 0 ? -1 : 0);
     char pinfo[256] = "";
     if (pr >= 0) hle_psp_perf_exit_info(pinfo, sizeof pinfo);
     say("exit 4/6: counter thread %s%s%s%s; crash-handler module: %s\n", pr < 0 ? "not running" : pr ?
@@ -726,8 +896,15 @@ static void exit_sequence(const char *who)
         ? "stop only (no unload under a live kernel thread)" : "stop + unload");
     int st = 0, un = 0;
     int q0 = ps2rc_exc_query();                    /* the unload checked, not assumed */
-    if (opt_az_exit) {                             /* no stop, no unload - see opt_az_exit */
+    int release_rc = 0;
+    if ((chain_eligible||native_exit) && chain_run.failed) {
+        release_rc = -1;
+        say("chain: teardown failed; keeping the crash-handler module and volatile memory mapped\n");
+    } else if (opt_az_exit) {                     /* no stop, no unload - see opt_az_exit */
         int em = ps2rc_exc_exitmode(run_seq);
+        if (q0 != 0x7FFFFFFF && ((unsigned)em & 0xFFFF0000u) != 0x415A0000u && !(hle_psp_is_emulator() && q0 == 0 && em == -2)) release_rc = -1;
+        if (hle_psp_is_emulator() && q0 == 0 && em == -2)
+            say("chain: emulator-only unsupported kernel PRX exit mode (query=0, exitmode=-2); physical PSP checks unchanged\n");
         int held = 0, pcb = 0x7FFFFFFF;
 #ifdef HLE_HAVE_AUDIO_MODEL
         pcb = hle_me_power_shutdown(&held);
@@ -741,13 +918,15 @@ static void exit_sequence(const char *who)
     } else {
         ps2rc_exc_uninstall2(pr != 0, &st, &un);
         int q1 = ps2rc_exc_query();
+        if (q0 != 0x7FFFFFFF && (st < 0 || un < 0 || (unsigned)q1 != 0x8002012Eu)) release_rc = -1;
         say("exit 5/6: module stop %08x unload %08x (7fffffff = not done; success = the uid); module query before %08x, "
             "after %08x (%s); waiting for X to be released\n", (unsigned)st, (unsigned)un, (unsigned)q0, (unsigned)q1,
             q0 == 0x7FFFFFFF ? "no module" : (uint32_t)q1 == 0x8002012Eu ? "gone: unknown module"
             : q1 == q0 ? "SAME answer as before: unload not confirmed" : "answer changed");
     }
-    if (hle_mem_vol_on()) {                        /* GE + audio + ME stopped above: the partition goes back */
+    if (hle_mem_vol_on() && (!(chain_eligible||native_exit) || !chain_run.failed)) {
         int vr = hle_mem_vol_unlock2(opt_az_exit);
+        if (vr < 0 || (!opt_az_exit && hle_mem_vol_power_unlock_rc() < 0)) release_rc = -1;
         if (opt_az_exit)
             say("exit 5/6: volatile partition unlocked (%08x), its scePowerLock KEPT until the reboot\n",
                 (unsigned)vr);
@@ -755,7 +934,8 @@ static void exit_sequence(const char *who)
             say("exit 5/6: volatile partition unlocked (%08x), scePowerLock released (scePowerUnlock %08x)\n",
                 (unsigned)vr, (unsigned)hle_mem_vol_power_unlock_rc());
     }
-    if (hle_aw_clock_on()) {                       /* everything else is stopped - the PLL back to 333 */
+    hle_chain_stage(&chain_run,HLE_CHAIN_RELEASE,release_rc);
+    if (hle_aw_clock_on() && (!chain_eligible || !chain_run.failed)) {
         char cl[320];
         say("exit 5/6: clock back to 333 MHz if it was raised (no card I/O during the ramp)\n");
         if (hle_aw_clock_down("at exit", cl, sizeof cl) > 0) say("%s", cl);
@@ -775,6 +955,28 @@ static void exit_sequence(const char *who)
         char al[320];
         int an = hle_aw_auto_exit(!az_crashed, al, sizeof al);
         if (an > 0) say("%s", al);
+    }
+    if(native_exit){
+        int safe=a&&(!me_was||me_ack)&&power_rc>=0&&!(g&(4|16))&&(g&(2|8))&&workers_rc>=0&&pr!=0&&release_rc>=0&&!hle_mem_vol_on()&&!az_crashed;
+        for(int i=0;i<nvf;i++)if(vf[i].fd>=0){if(sceIoClose(vf[i].fd)<0)safe=0;vf[i].fd=-1;}
+        if(safe&&guest_uid>=0){if(sceKernelFreePartitionMemory(guest_uid)<0)safe=0;else{guest_uid=-1;hle_ram=NULL;hole_lo=hole_cur=hole_hi=NULL;}}
+        int saved=safe?hle_native_finish():-1;
+        say("native-card: teardown quiescent=%d savedata result=%08x\n",safe,(unsigned)saved);
+        if(saved<0){pspDebugScreenInit();pspDebugScreenPrintf("PS2RC: native save could not be completed.\nLast verified checkpoints were kept.\nCheck session.log.\n");sceKernelDelayThread(3000000);chain_run.failed=1;}
+    }
+    if (chain_eligible && !hle_exit_requested && !az_crashed) {
+        int files_rc = workers_rc < 0 ? -1 : chain_workers_verify();
+        say("chain: label=%s index=%u/%u next=%s active_us=%llu warmup_s=%u\n",chain_run.label,
+            chain_run.index,chain_run.count,chain_run.next[0] ? chain_run.next : "XMB",
+            (unsigned long long)chain_run.active_us,chain_run.warmup);
+        log_flush_locked();
+        if (files_rc == 0) for (int i=0;i<nvf;i++) if (vf[i].fd >= 0) {
+            if (sceIoClose(vf[i].fd) < 0) files_rc = -1;
+            vf[i].fd = -1;
+        }
+        if (sceIoSync("ms0:",0) < 0 || chain_io_failed) files_rc = -1;
+        hle_chain_stage(&chain_run,HLE_CHAIN_FILES,files_rc);
+        if (hle_chain_finish(&chain_run,1,&hle_chain_psp_ops) < 0) chain_stop_wait();
     }
     say("exit 6/6: sceKernelExitGame\n");
     sceKernelExitGame();
@@ -847,11 +1049,16 @@ static void final_lines(int code)
 
 void hle_plat_exit(int code)
 {
+    chain_eligible = chain_run.due && code == 0 && !hle_exit_requested && !az_crashed;
     if (!exiting) {
         exiting = 1;
         log_sync = 1;                                      /* from here on every line goes to the card at once */
         final_lines(code);
         log_flush_locked();
+    }
+    if (chain_eligible) {
+        results_shot();
+        exit_sequence("chain gameplay time limit");
     }
     wait_exit_button();
     for (;;) sceKernelDelayThread(1000000);
@@ -956,6 +1163,7 @@ static int watchdog(SceSize args, void *argp)
     uint64_t last = hle_progress;
     int still = 0, tick = 0, sub = 0;
     for (;;) {
+        if (watchdog_quit) return 0;
         sceKernelDelayThread(SAMPLE_US);
         if (exiting) continue;
         sample_where();
@@ -1003,6 +1211,7 @@ static void read_config(void)
     for (int ci = 0; ci < hle_cfg_count(); ci++) {    /* the shared table (hle_cfg.c), whole file */
         {
             const char *k = hle_cfg_key(ci), *v = hle_cfg_val(ci);
+            if (hle_chain_set(&chain_run,k,v)) continue;
             if (!strcmp(k, "vcallms"))
                 hle_opt_vcallms = !strcmp(v, "nohit") ? VCALLMS_NOHIT : !strcmp(v, "hle") ? VCALLMS_HLE : VCALLMS_STRICT;
             else if (!strcmp(k, "max_seconds")) hle_max_seconds = atoi(v);
@@ -1035,9 +1244,16 @@ static void read_config(void)
             else if (!strncmp(k, "cpu_clock_", 10)) hle_aw_clock_cfg(k, v);
             else if (!strcmp(k, "az_exit")) opt_az_exit = atoi(v);
             else if (!strcmp(k, "az_marker")) opt_az_marker = atoi(v);
-            else if (!strcmp(k, "disc_dir") && *v && strlen(v) < sizeof disc_dir - 1)   /* build 25 */
+            else if (!strcmp(k, "disc_dir") && *v && strlen(v) < sizeof disc_dir - 1 && !hle_paths_bundle()->enabled)
                 snprintf(disc_dir, sizeof disc_dir, "%s%s", v, v[strlen(v) - 1] == '/' ? "" : "/");
         }
+    }
+    if (chain_run.seen) {
+        char self[320]; snprintf(self,sizeof self,"%sEBOOT.PBP",hle_paths_asset_root());
+        if (hle_chain_validate(&chain_run,self) < 0) say("CHAIN STOP: invalid chain cfg/path\n");
+        say("chain config: label=%s index=%u/%u seconds=%u active-after-mainloop warmup=%u next=%s valid=%d\n",
+            chain_run.label,chain_run.index,chain_run.count,chain_run.seconds,chain_run.warmup,
+            chain_run.next[0] ? chain_run.next : "XMB",!chain_run.invalid);
     }
     if (disc_dir[0]) say("config: disc_dir=%s (game data: " HLE_PACK_BOOT_ELF ", discmap.txt, iso_meta.bin, disc/)\n", disc_dir);
     say("config: vcallms=%s max_seconds=%d mainloop_iterations=%llu verbose=%d pace=%d stuck_seconds=%d log_sync=%d\n",
@@ -1226,6 +1442,8 @@ static uint32_t load_elf_data(uint8_t *base)
 {
     char path[320];
     snprintf(path, sizeof path, "%s" HLE_PACK_BOOT_ELF, data_dir());   /* build 25: cfg disc_dir */
+    { char resolved[320]; if(hle_paths_resolve_read(path,resolved,sizeof resolved)<0) fail("game ELF path unavailable");
+      strcpy(path,resolved); }
     SceInt64 t = sceKernelGetSystemTimeWide();
     SceUID fd = sceIoOpen(path, PSP_O_RDONLY, 0);
     if (fd < 0) { say("elf_open=FAIL err=%08x path=%s\n", (unsigned)fd, path); fail("cannot open " HLE_PACK_BOOT_ELF); }
@@ -1271,6 +1489,9 @@ static int exit_cb(int arg1, int arg2, void *common)
 {
     (void)arg1; (void)arg2; (void)common;
     hle_exit_requested = 1;
+    /* A callback may not free the guest or utility transfer under its owner.
+       The game thread drains utility to NONE, then performs ordered teardown. */
+    if(hle_paths_bundle()->enabled)return 0;
     for (int i = 0; i < 300; i++) {
         sceKernelDelayThread(50000);
         if (i >= 60 && !exiting) break;
@@ -1293,6 +1514,14 @@ static int game_main(SceSize args, void *argp);
 
 int main(int argc, char **argv)
 {
+    hle_chain_init(&chain_run);
+    chain_excluded_us = 0;
+    script_clock_mode = -1;
+    main_thid = sceKernelGetThreadId();
+    for (int i=1;i<argc;i++) if (argv[i] && !strncmp(argv[i],HLE_CHAIN_ARG,sizeof HLE_CHAIN_ARG-1)) {
+        if (chain_handoff[0] || strlen(argv[i]) >= sizeof chain_handoff) chain_handoff_bad = 1;
+        else strcpy(chain_handoff,argv[i]);
+    }
     t0_us = sceKernelGetSystemTimeWide();
     {                                              /* the main thread's stack tells the memory mode */
         __asm__ volatile("move %0, $29" : "=r"(main_sp));
@@ -1304,9 +1533,10 @@ int main(int argc, char **argv)
             main_stack_hi = main_stack_lo + (uint32_t)mi.stackSize;
         }
     }
-    strncpy(dir, argc > 0 ? argv[0] : "", sizeof dir - 1);
-    char *slash = strrchr(dir, '/');
-    if (slash) slash[1] = 0; else dir[0] = 0;
+    if(hle_paths_init(argc>0?argv[0]:"")<0){pspDebugScreenInit();pspDebugScreenPrintf("PS2RC: invalid package paths or state directory.\nNo saved games were changed.\n");
+      sceKernelDelayThread(3000000);sceKernelExitGame();return -1;}
+    snprintf(dir,sizeof dir,"%s",hle_paths_write_root());
+    hle_environment_gate(dir);                       /* does nothing unless the pack asks for real consoles only */
     hle_aw_clock_entry((unsigned)t0_us);           /* the clock log's first sample (read-only) */
     hle_aw_auto_boot(dir, (unsigned)t0_us);        /* cpu_auto (nothing without the key / at 0) */
     hle_aw_preclock(dir, 0, (unsigned)t0_us);      /* cpu_clock_at=main (nothing without the key) */
@@ -1316,6 +1546,7 @@ int main(int argc, char **argv)
                                                       has no clock setting of its own (cpu_clock_base, hle_aw_psp.c C) */
     /* build 30: the exit callback thread first (priority above the game thread, so HOME is served while it runs) */
     SceUID cbt = sceKernelCreateThread("hle_exit_cb", exit_cb_thread, 0x11, 0x4000, THREAD_ATTR_USER, NULL);
+    callback_thid = cbt;
     if (cbt < 0 || sceKernelStartThread(cbt, 0, NULL) < 0) exit_cb_status = cbt < 0 ? cbt : -1;
     /* the game runs in its own PSP thread: its stack holds the coroutine stacks of the guest threads */
     SceUID gt = sceKernelCreateThread("hle_game", game_main, 0x20, GAME_STACK, THREAD_ATTR_USER, NULL);
@@ -1348,7 +1579,7 @@ static void log_run_info(void)
 {
     char path[320], buf[32];
     unsigned seq = 0;
-    snprintf(path, sizeof path, "%srun_counter.txt", data_dir());
+    snprintf(path, sizeof path, "%srun_counter.txt", hle_paths_bundle()->enabled ? dir : data_dir());
     SceUID fd = sceIoOpen(path, PSP_O_RDONLY, 0);
     if (fd >= 0) {
         int n = sceIoRead(fd, buf, sizeof buf - 1);
@@ -1387,12 +1618,15 @@ static int game_main(SceSize args, void *argp)
     snprintf(log_path, sizeof log_path, "%ssession.log", dir);
     SceUID lf = sceIoOpen(log_path, PSP_O_WRONLY | PSP_O_CREAT | PSP_O_TRUNC, 0777);   /* empty it */
     if (lf >= 0) { sceIoClose(lf); log_ok = 1; }
+    const char *audience_name = HLE_BUILD_AUDIENCE_NAME;
     log_sema = sceKernelCreateSema("hle_log", 0, 1, 1, NULL);
     unsigned fw = (unsigned)sceKernelDevkitVersion();
     free_kb_start = (unsigned)(sceKernelTotalFreeMemSize() >> 10);
     uint32_t fcr31;
     __asm__ volatile("cfc1 %0, $31" : "=r"(fcr31));
     say("==== PS2RC PSP session ====\n");
+    say("environment: audience=%s protocol_emulator=%d blocked_environment=%d (protocol or owner-blocked nickname; unknown passes)\n",
+        audience_name, hle_psp_is_emulator(), hle_environment_is_blocked());
     say("build=%d target=psp model=%s fw=%x.%x%x cpu_mhz=%d bus_mhz=%d compiler=gcc-%s\n", HLE_BUILD_NUM,
         hle_model_is_32mb() == 1 ? "PSP-1000" : hle_model_is_32mb() == 0 ? "PSP-2000/3000/Go"
         : hle_psp_is_emulator() ? "emulator" : "unknown", (fw >> 24) & 0xFF, (fw >> 16) & 0xFF, (fw >> 8) & 0xFF,
@@ -1422,6 +1656,14 @@ static int game_main(SceSize args, void *argp)
         (unsigned)(ti.stackSize >> 10), pool_lo, pool_hi, GAME_POOL >> 10, (unsigned)sp_now);
     game_thid = sceKernelGetThreadId();
     read_config();                                 /* build 22: before the crash handler (prof_hw decides its args) */
+    int card_boot=hle_native_bootstrap();
+    if(hle_exit_requested){hle_set_exit_reason("HOME: exit during native memory card preparation");hle_plat_exit(0);}
+    if(card_boot<0)fail("native memory card unavailable; prior saved data preserved");
+    hle_plat_script_clock();
+    if (chain_handoff_bad || hle_chain_handoff(&chain_run,chain_handoff) < 0)
+        fail("CHAIN STOP: handoff metadata differs from effective runtime cfg");
+    if (chain_run.invalid) fail("CHAIN STOP: invalid configuration");
+    if (chain_run.seen && !log_ok) fail("CHAIN STOP: session log unavailable");
     if (hle_aw_clock_early())                      /* cpu_clock_early=1 - the clock change before the crash-
                                                       handler module, the run counter's card I/O, memory, audio, ME */
         hle_aw_clock_boot(say_line);
@@ -1432,7 +1674,7 @@ static int game_main(SceSize args, void *argp)
     if (opt_az_marker) az_marker_report();
     {
         char prx[320], detail[256];
-        snprintf(prx, sizeof prx, "%sps2rc_exc.prx", dir);
+        if(hle_paths_module("ps2rc_exc.prx",prx,sizeof prx)<0) prx[0]=0;
         Ps2rcPerfBlock *perf = NULL;
         if (hle_pz_opt_hw >= 1 && hle_psp_is_emulator()) {
             say("prof_hw=%d refused: emulator detected (PPSSPP does not map the counters at 0xBC400000 and crashes "
@@ -1451,6 +1693,7 @@ static int game_main(SceSize args, void *argp)
             hle_psp_perf_status(st, sizeof st);
             say("hardware counters (prof_hw=%d): %s\n", hle_pz_opt_hw, st);
         }
+        if (hle_aw_clock_diag_probe) hle_aw_clock_diag_probe(say_line);
     }
     if (!hle_aw_clock_early())
         hle_aw_clock_boot(say_line);               /* cpu_clock_mhz (nothing without the key); before any
@@ -1479,6 +1722,7 @@ static int game_main(SceSize args, void *argp)
         RMB_GUARD >> 10);
     SceUID uid = sceKernelAllocPartitionMemory(2, "guest_ram", PSP_SMEM_Low, window_size + 2 * RMB_GUARD, NULL);
     if (uid < 0) { say("window_alloc=FAIL err=%08x\n", (unsigned)uid); fail("cannot allocate the guest RAM window"); }
+    guest_uid=uid;
     uint8_t *base = (uint8_t *)sceKernelGetBlockHeadAddr(uid) + RMB_GUARD;
     memset(base - RMB_GUARD, 0xEE, RMB_GUARD);
     memset(base + window_size, 0xEE, RMB_GUARD);
@@ -1516,6 +1760,7 @@ static int game_main(SceSize args, void *argp)
     mem_step("HLE kernel ready");
     say("step 5: watchdog thread\n");
     SceUID wd = sceKernelCreateThread("hle_watchdog", watchdog, 0x11, 0x4000, 0, NULL);
+    watchdog_thid = wd;
     if (wd >= 0) sceKernelStartThread(wd, 0, NULL);
     else say("watchdog thread: FAIL err=%08x (running without it)\n", (unsigned)wd);
     mem_step("watchdog started");

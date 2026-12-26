@@ -162,7 +162,7 @@ def test_full_run_with_fake_build(env, monkeypatch):
         return []
 
     def link(self):
-        elf = b"\x7fELF" + bytes(60)
+        elf = b"\x7fELF" + bytes(60) + b"PS2RC_PHYSICAL_PSP_GUARD_V1"
         for n in ("ps2rc.elf", "ps2rc_strip.elf"):
             open(os.path.join(self.bdir, n), "wb").write(elf)
         return os.path.join(self.bdir, "ps2rc.elf"), os.path.join(self.bdir, "ps2rc_strip.elf")

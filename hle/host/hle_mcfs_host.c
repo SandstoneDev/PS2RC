@@ -75,12 +75,16 @@ int hle_plat_mc_list(const char *dir, HleMcListFn fn, void *ctx)
     DIR *d = opendir(dir);
     if (!d) return -1;
     struct dirent *e;
-    while ((e = readdir(d)) != NULL) {
+    int result = 0;
+    for (;;) {
+        errno = 0;
+        e = readdir(d);
+        if (!e) { if (errno) result = -errno; break; }
         if (!strcmp(e->d_name, ".") || !strcmp(e->d_name, "..")) continue;
         char p[1024];
         struct stat st;
         snprintf(p, sizeof p, "%s%s%s", dir, dir[0] && dir[strlen(dir) - 1] == '/' ? "" : "/", e->d_name);
-        if (stat(p, &st) != 0) continue;
+        if (stat(p, &st) != 0) { result = -errno; break; }
         if (!S_ISDIR(st.st_mode) && !S_ISREG(st.st_mode)) continue;
         struct tm tm;
         HleMcTime mt, ct;
@@ -89,14 +93,14 @@ int hle_plat_mc_list(const char *dir, HleMcListFn fn, void *ctx)
         ct = mt;                                           /* Linux has no creation time: the modification time */
         fn(ctx, e->d_name, S_ISDIR(st.st_mode), S_ISDIR(st.st_mode) ? 0 : (uint32_t)st.st_size, &mt, &ct);
     }
-    closedir(d);
-    return 0;
+    if (closedir(d) < 0 && !result) result = -errno;
+    return result;
 }
 
 int hle_plat_mc_exists(const char *path)
 {
     struct stat st;
-    if (stat(path, &st) != 0) return 0;
+    if (stat(path, &st) != 0) return errno == ENOENT ? 0 : -errno;
     return S_ISDIR(st.st_mode) ? 2 : 1;
 }
 
@@ -104,17 +108,25 @@ int hle_plat_mc_exists(const char *path)
 static int cfd = -1, cfd_wr;
 static char cpath[1024];
 
-void hle_plat_mc_release(void)
+static int close_error;
+int hle_plat_mc_release_checked(void)
 {
-    if (cfd >= 0) close(cfd);
+    if (cfd >= 0) {
+        if (cfd_wr && fsync(cfd) < 0) close_error = -errno;
+        if (close(cfd) < 0) close_error = -errno;
+    }
     cfd = -1;
     cpath[0] = 0;
+    int result = close_error;
+    close_error = 0;
+    return result;
 }
+void hle_plat_mc_release(void) { int e = hle_plat_mc_release_checked(); if (e < 0) close_error = e; }
 
 static int cached(const char *path, int wr, int create)
 {
     if (cfd >= 0 && !create && !strcmp(cpath, path) && (cfd_wr || !wr)) return cfd;
-    hle_plat_mc_release();
+    if (hle_plat_mc_release_checked() < 0) return -1;
     int fd = wr ? open(path, O_RDWR | (create ? O_CREAT | O_TRUNC : 0), 0644) : open(path, O_RDONLY);
     if (fd < 0) return -1;
     cfd = fd;
@@ -123,14 +135,17 @@ static int cached(const char *path, int wr, int create)
     return fd;
 }
 
-int hle_plat_mc_mkdir(const char *path) { hle_plat_mc_release(); return mkdir(path, 0755) == 0 ? 0 : -errno; }
-int hle_plat_mc_rmdir(const char *path) { hle_plat_mc_release(); return rmdir(path) == 0 ? 0 : -errno; }
-int hle_plat_mc_remove(const char *path) { hle_plat_mc_release(); return unlink(path) == 0 ? 0 : -errno; }
+int hle_plat_mc_mkdir(const char *path) { int e=hle_plat_mc_release_checked(); return e<0?e:mkdir(path, 0755) == 0 ? 0 : -errno; }
+int hle_plat_mc_rmdir(const char *path) { int e=hle_plat_mc_release_checked(); return e<0?e:rmdir(path) == 0 ? 0 : -errno; }
+int hle_plat_mc_remove(const char *path) { int e=hle_plat_mc_release_checked(); return e<0?e:unlink(path) == 0 ? 0 : -errno; }
 int hle_plat_mc_rename(const char *from, const char *to)
 {
-    hle_plat_mc_release();
+    int e = hle_plat_mc_release_checked();
+    if (e < 0) return e;
     if (getenv("HLE_MC_NO_RENAME")) return -EPERM;        /* tests: the core's copy fallback */
-    if (hle_plat_mc_exists(to)) return -EEXIST;           /* the PSP's FAT refuses it too */
+    e = hle_plat_mc_exists(to);
+    if (e < 0) return e;
+    if (e) return -EEXIST;           /* the PSP's FAT refuses it too */
     return rename(from, to) == 0 ? 0 : -errno;
 }
 

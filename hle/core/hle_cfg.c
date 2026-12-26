@@ -19,6 +19,7 @@
 #endif
 #ifdef HLE_PSP
 #include <pspiofilemgr.h>
+#include "hle_paths_psp.h"
 #endif
 
 #define HLE_CFG_POOL 8192
@@ -285,6 +286,9 @@ static int load_named(const char *root, const char *name, char *got, size_t n)
 {
     char path[320];
     snprintf(path, sizeof path, "%s%s", root, name);
+#ifdef HLE_PSP
+    { char resolved[320];if(hle_paths_resolve_read(path,resolved,sizeof resolved)<0)return 0;strcpy(path,resolved); }
+#endif
     if (!load_file(path)) return 0;
     snprintf(got, n, "%s", name);
     return 1;
@@ -310,7 +314,10 @@ static void load(void)
     if (n_tab >= 0) return;
     n_tab = 0;
 #ifdef HLE_PSP
+    int packaged_dev=0,packaged_main=0;
+    if(hle_paths_bundle()->enabled){load_dir(hle_paths_asset_root());packaged_dev=found_dev;packaged_main=found_main;}
     load_dir(hle_plat_disc_root());
+    found_dev|=packaged_dev;found_main|=packaged_main;
 #else
     const char *e = getenv("HLE_CFG_DIR");
     if (e && *e) {

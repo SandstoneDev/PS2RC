@@ -181,7 +181,7 @@ class Stager:
     def plan_bytes(self, audio, boot):
         return sum(f.size for f in self.selection(audio, boot))
 
-    def stage_disc(self, audio, boot):
+    def stage_disc(self, audio, boot, prune=True):
         """Copy the selected files into disc/, apply replacements, remove files of an older selection.
         -> (files, bytes, list lines for disc_files.txt)."""
         sel = self.selection(audio, boot)
@@ -222,11 +222,12 @@ class Stager:
                 self.md5.put(dst, md5, sha)
             self.progress.pct("stage", done, total, "bytes")
             self.progress.check_cancel()
-        for dirpath, _d, names in os.walk(ddir):
-            for n in names:
-                p = os.path.join(dirpath, n)
-                if os.path.normcase(p) not in keep:
-                    os.remove(p)
+        if prune:
+            for dirpath, _d, names in os.walk(ddir):
+                for n in names:
+                    p = os.path.join(dirpath, n)
+                    if os.path.normcase(p) not in keep:
+                        os.remove(p)
         self.md5.save()
         return sel, total, lines
 

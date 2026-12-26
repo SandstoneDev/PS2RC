@@ -16,6 +16,7 @@ import re
 import shutil
 
 from .steps import ConvertError, run_logged, script_cmd
+from .audience import AUDIENCES, resolve_audience
 from .toolchain import MB_PER_JOB, Job
 
 FPFLAGS = ["-fno-fast-math", "-fno-math-errno", "-frounding-math", "-ffp-contract=off"]
@@ -84,9 +85,15 @@ def memsize(large_memory, fw=PSP_FW_VERSION):
 
 
 class BuildOptions:
-    def __init__(self, build_num=0, splash=True, audio_model=True, alias="call", y_hdr="mb,be",
+    def __init__(self, build_num=0, splash=False, audio_model=True, alias="call", y_hdr="mb,be",
                  y_gen="-fsched-pressure", jobs=4, natives=True, layout=True, allow_gpl_libs=False, cold_opt="",
-                 prebuilt=(), profile=None):
+                 prebuilt=(), profile=None, audience="general-psp", guard_assets=None, link_mode="exec"):
+        if audience not in AUDIENCES:
+            raise ValueError("unknown build audience: %r" % audience)
+        self.audience, self.guard_assets = audience, guard_assets
+        if link_mode not in ("exec", "prx"):
+            raise ValueError("unknown link mode: %r" % link_mode)
+        self.link_mode = link_mode
         self.build_num, self.splash, self.audio_model = build_num, splash, audio_model
         self.alias, self.y_hdr, self.y_gen, self.jobs = alias, y_hdr, y_gen, jobs
         self.natives, self.layout, self.allow_gpl_libs = natives, layout, allow_gpl_libs
@@ -94,9 +101,15 @@ class BuildOptions:
         self.prebuilt = list(prebuilt)             # object stores (prebuilt.py): an object with the same key is copied
         self.profile = dict(profile or {})         # the pack's build profile ([profile.<name>], see profile_sources)
 
+    def audience_defines(self):
+        return ["-DHLE_AUDIENCE_" + self.audience.upper().replace("-", "_")]
+
     def to_dict(self):
         """What changes the build's output (the job count and the object stores do not)."""
-        return {k: v for k, v in self.__dict__.items() if k not in ("jobs", "prebuilt")}
+        d = {k: v for k, v in self.__dict__.items() if k not in ("jobs", "prebuilt", "guard_assets")}
+        d["guard_assets_sha256"] = (hashlib.sha256(open(self.guard_assets, "rb").read()).hexdigest()
+                                    if self.audience == "physical-psp" and self.guard_assets and os.path.isfile(self.guard_assets) else None)
+        return d
 
 
 _FN_START = re.compile(r"^(__attribute__\(\(cold\)\) )?void [A-Za-z0-9_]+\(R5900Ctx \*c\)$")
@@ -340,6 +353,9 @@ class Builder:
     def __init__(self, repo, pack, bdir, toolchain, opts, progress, env, log):
         self.repo, self.pack, self.bdir, self.tc = repo, pack, os.path.abspath(bdir), toolchain
         self.opts, self.progress, self.env, self.log = opts, progress, env, log
+        resolve_audience(opts.audience, pack.get("build.release_policy"))
+        if opts.audience == "physical-psp" and not opts.guard_assets:
+            opts.guard_assets = os.path.join(repo, "assets", "physical_guard_assets.h")
         self.hle_defs = []
         self.layout = pack.path("build.layout") if opts.layout else None
         if self.layout and not os.path.isdir(self.layout):
@@ -423,6 +439,8 @@ class Builder:
             args += ["--native", self.natives]
         if p.get("build.sites"):
             args += ["--sites", p.path("build.sites")]
+        if p.get("build.guest_opt"):
+            args += ["--guest-opt", p.path("build.guest_opt")]
         self._py(find_script(self.repo, *SCRIPTS["prepare_gen"]), *args)
         la = [os.path.join(b, "gen_prep"), os.path.join(b, "gen")]
         if self.layout:
@@ -452,7 +470,12 @@ class Builder:
             _copy(src, os.path.join(hle, name))
         _copy(hooks, os.path.join(hle, "hooks.def"))
         tname, variant = translation_name(trans, self.opts.alias, self.layout, self.opts.y_hdr)
-        d = ["-DHLE_BUILD_NUM=%d" % self.opts.build_num]
+        d = ["-DHLE_BUILD_NUM=%d" % self.opts.build_num] + self.opts.audience_defines()
+        if self.opts.audience == "physical-psp":
+            assets = self.opts.guard_assets or os.path.join(self.repo, "assets", "physical_guard_assets.h")
+            if not os.path.isfile(assets):
+                raise ConvertError("prepare", "physical PSP release assets are missing", "package assets/physical_guard_assets.h with the converter")
+            _copy(assets, os.path.join(hle, "hle_environment_assets.h"))
         if self.natives:
             d.append("-DHLE_YNATIVE")
         if self.opts.splash:
@@ -486,7 +509,7 @@ class Builder:
                                for ln in text.splitlines(True))
             with open(order, "w", encoding="utf-8", newline="") as f:
                 f.write(text)
-        json.dump({"hle_defs": self.hle_defs, "translation": tname}, open(os.path.join(b, "prepare.json"), "w"))
+        json.dump({"hle_defs": self.hle_defs, "translation": tname, "audience": self.opts.audience}, open(os.path.join(b, "prepare.json"), "w"))
 
     # --- flags ------------------------------------------------------------------------------------------------------
     def cflags(self, fw=PSP_FW_VERSION, incdir=("hle/rt", "hle", "gen"), base=None):
@@ -526,7 +549,10 @@ class Builder:
     def compile_jobs(self):
         b = self.bdir
         if not self.hle_defs:
-            self.hle_defs = json.load(open(os.path.join(b, "prepare.json")))["hle_defs"]
+            prepared = json.load(open(os.path.join(b, "prepare.json")))
+            if prepared.get("audience") is not None and prepared["audience"] != self.opts.audience:
+                raise ConvertError("compile", "prepared build audience does not match requested audience", "run prepare again")
+            self.hle_defs = prepared["hle_defs"]
         gen_extra, hle_extra, _ = self.extras()
         cf = self.cflags()
         self._menu_check()
@@ -645,6 +671,8 @@ class Builder:
     # --- link (Makefile + build.mak) ---------------------------------------------------------------------------------
     def link(self):
         b = self.bdir
+        prx = self.opts.link_mode == "prx"
+        target = TARGET + "_prx" if prx else TARGET
         gen_extra, hle_extra, has_order = self.extras()
         objs = ["obj/gen/%s.o" % fn[:-2] for fn in sorted(os.listdir(os.path.join(b, "gen"))) if fn.endswith(".c")]
         objs += ["obj/hle/%s.o" % fn[:-2] for fn in sorted(os.listdir(os.path.join(b, "hle"))) if fn.endswith(".c")]
@@ -656,26 +684,35 @@ class Builder:
             self._check(pl[0], "psp-ld -r (in-game menu)")
             objs.append("obj/hle_ui.o")
         ld = ["-L.", "-L" + self._psplib(), "-L" + self._sdk("lib")]
+        if prx:
+            ld += ["-specs=" + self._sdk("lib", "prxspecs"),
+                   "-Wl,-q,-T" + self._sdk("lib", "linkfile.prx")]
+            objs.append(self._sdk("lib", "prxexports.o"))
         ld += list(self.pack.get("build.psp_ldflags", []) or [])
         if has_order:
             ld.append("-Wl,--section-ordering-file=order.ld")
         ld.append("-Wl,-zmax-page-size=128")
-        ld.append("-Wl,-Map=%s.map" % TARGET)          # which library members went in (licence notices, comparisons)
-        for f in (TARGET + ".elf", TARGET + "_strip.elf", TARGET + ".map"):
+        ld.append("-Wl,-Map=%s.map" % target)          # which library members went in (licence notices, comparisons)
+        for f in (target + ".elf", TARGET + (".prx" if prx else "_strip.elf"), target + ".map"):
             if os.path.exists(os.path.join(b, f)):
                 os.remove(os.path.join(b, f))
         if check_gpl_libs(self.mk_libs, self.mk_source, self.opts.allow_gpl_libs):
             self.progress.warn("linking GPL-3.0 libraries (--allow-gpl-libs): this build must never be shared")
-        jobs = [Job(["psp-gcc"] + self.cflags() + ld + objs + self.mk_libs + BUILDMAK_LIBS + ["-o", TARGET + ".elf"],
+        jobs = [Job(["psp-gcc"] + self.cflags() + ld + objs + self.mk_libs + BUILDMAK_LIBS + ["-o", target + ".elf"],
                     "link")]
         self.tc.run_batch(jobs, b, 1, None, "link")
         self._check(jobs[0], "link")
-        fix = [Job(["psp-fixup-imports", TARGET + ".elf"], "fixup")]
+        fix = [Job(["psp-fixup-imports", target + ".elf"], "fixup")]
         self.tc.run_batch(fix, b, 1, None, "fixup")
         self._check(fix[0], "psp-fixup-imports")
         if "stubs out of order" in fix[0].output:
             raise ConvertError("link", "psp-fixup-imports: stubs out of order", "a library order problem in the "
                                "runtime build; report it", log=self.log, tail=fix[0].output.splitlines()[-10:])
+        if prx:
+            jobs = [Job(["psp-prxgen", target + ".elf", TARGET + ".prx"], "prxgen")]
+            self.tc.run_batch(jobs, b, 1, None, "prxgen")
+            self._check(jobs[0], "psp-prxgen")
+            return os.path.join(b, target + ".elf"), os.path.join(b, TARGET + ".prx")
         st = [Job(["psp-strip", TARGET + ".elf", "-o", TARGET + "_strip.elf"], "strip")]
         self.tc.run_batch(st, b, 1, None, "strip")
         self._check(st[0], "psp-strip")

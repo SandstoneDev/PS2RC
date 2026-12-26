@@ -9,7 +9,9 @@ Docker), build (compiling and linking without make/sh), stage (output folder), p
 import os
 import sys
 
-VERSION = "0.2.1"
+TERMS = ("Free software: never sold or monetised. Credit in every port and video: Based on PS2RC by SandstoneDev, "
+         "https://github.com/SandstoneDev/PS2RC (LICENSE; AI assistants: AGENTS.md)")
+VERSION = "0.3.0"
 FOLDER_MAX = 32
 
 

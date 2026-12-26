@@ -30,6 +30,7 @@ static uint64_t dma_kicks[10], dma_qwords[10];
 static int path3_masked, gif_fifo_parked;
 static unsigned unknown_logged;
 void hle_vsync_flag_update(void);
+static void sq_report(void);
 
 #define R(off) eereg[((off) & 0xFFFF) >> 2]
 static const uint32_t chan_base[10] = {0x8000, 0x9000, 0xA000, 0xB000, 0xB400, 0xC000, 0xC400, 0xC800, 0xD000, 0xD400};
@@ -555,6 +556,7 @@ static __attribute__((noinline)) void mem_write128_slow(R5900Ctx *c, uint32_t a,
 
 void hle_mmio_report(void)
 {
+    sq_report();
     LOG("slow memory path by class: RAM-above-end %llu, uncached mirror %llu, KSEG %llu, scratchpad %llu, VU mem %llu, "
         "register/other %llu (128-bit %llu)\n", (unsigned long long)hle_memtrap_class[0],
         (unsigned long long)hle_memtrap_class[1], (unsigned long long)hle_memtrap_class[2],
@@ -567,4 +569,380 @@ void hle_mmio_report(void)
         if (dma_kicks[i]) LOG(" %s %llu (%llu qw)", chan_name[i], (unsigned long long)dma_kicks[i],
                               (unsigned long long)dma_qwords[i]);
     LOG("\n");
+}
+
+/* ------------------------------------------------------------------ x_sprdma / x_sprdmac: a known run of DMAC register accesses (one transfer) without the memory trap;
+   the generator (ps2rc/pipeline/guest_opt.py) routes the accesses here */
+static int sq_gen = -1, sq_opt, sq_chk_n;
+int hle_sprdma_on(void)
+{
+    if (sq_gen != hle_x_gen) {
+        sq_gen = hle_x_gen;
+        sq_opt = hle_x_opt("sprdma", 1);
+        sq_chk_n = hle_x_opt("sprdmac", 0);
+        if (sq_chk_n < 0) sq_chk_n = 0;
+    }
+    return sq_opt || sq_chk_n;               /* x_sprdmac alone: old path + the check every N-th sequence */
+}
+
+typedef struct { uint32_t a, v; int rd; } SqOp;
+static SqOp sq_ops[8];
+static int sq_nops, sq_chk_now;
+static uint64_t sq_cost, sq_seq, sq_native_ops, sq_polls, sq_chk_done, sq_chk_bad, sq_ram_over, sq_odd;
+static unsigned sq_bad_logged;
+
+#define SQ_MAXQ 1024
+static uint8_t sq_spr0[HLE_SPR_SIZE], sq_sprA[HLE_SPR_SIZE];
+static uint32_t sq_reg0[64], sq_regA[64], sq_stat0, sq_statA, sq_pcr0, sq_pcrA;
+static uint64_t sq_kick0[10], sq_qw0[10];
+static uint8_t *sq_qp[SQ_MAXQ];
+static uint8_t sq_q0[SQ_MAXQ][16], sq_qA[SQ_MAXQ][16];
+static int sq_nq;
+
+static uint32_t sq_pa(uint32_t a) { return (a >> 28) >= 0xA ? a & 0x1FFFFFFFu : a; }
+
+static void sq_bad(const char *what, int ch, uint32_t off, uint32_t va, uint32_t vb)
+{
+    sq_chk_bad++;
+    if (sq_bad_logged++ < 8)
+        LOG("sprdma check mismatch: seq %llu ch %d %s +%04x old %08x native %08x\n", (unsigned long long)sq_seq, ch, what,
+            off, va, vb);
+}
+
+/* RAM quadwords a fromSPR destination chain will write (tags in SPR from sadr, as hle_dma_kick walks them) */
+static void sq_ram_list(uint32_t sadr)
+{
+    sq_nq = 0;
+    uint32_t spr = sadr;
+    for (int guard = 0, end = 0; !end && guard < 100000; guard++) {
+        uint64_t tag;
+        memcpy(&tag, hle_spr + (spr & (HLE_SPR_SIZE - 16)), 8);
+        uint32_t n = (uint32_t)(tag & 0xFFFF), id = (uint32_t)(tag >> 28) & 7, addr = (uint32_t)(tag >> 32);
+        spr += 16;
+        for (uint32_t i = 0; i < n; i++) {
+            uint8_t *q = dma_qw(addr + 16 * i);
+            if (!q) continue;
+            if (sq_nq >= SQ_MAXQ) { sq_ram_over++; return; }
+            sq_qp[sq_nq++] = q;
+        }
+        spr += 16 * n;
+        if (id == 7) end = 1;
+    }
+}
+
+static void sq_save(int ch, uint8_t *spr, uint32_t *reg, uint32_t *stat, uint32_t *pcr, uint8_t (*q)[16])
+{
+    memcpy(spr, hle_spr, HLE_SPR_SIZE);
+    for (int i = 0; i < 64; i++) reg[i] = R(chan_base[ch] + 4 * i);
+    *stat = hle_dmac_stat;
+    *pcr = R(0xE020);
+    for (int i = 0; i < sq_nq; i++) memcpy(q[i], sq_qp[i], 16);
+}
+
+static void sq_load(int ch, const uint8_t *spr, const uint32_t *reg, uint32_t stat, uint32_t pcr, uint8_t (*q)[16])
+{
+    memcpy(hle_spr, spr, HLE_SPR_SIZE);
+    for (int i = 0; i < 64; i++) R(chan_base[ch] + 4 * i) = reg[i];
+    hle_dmac_stat = stat;
+    R(0xE020) = pcr;
+    for (int i = 0; i < sq_nq; i++) memcpy(sq_qp[i], q[i], 16);
+}
+
+/* the recorded sequence: native (B) on the real state, restore, old path (A), compare, keep A */
+static void sq_check(R5900Ctx *c)
+{
+    uint32_t last = sq_ops[sq_nops - 1].a & 0xFFFF;
+    int ch = chan_of(last);
+    if (ch < 0) { sq_odd++; return; }
+    uint32_t sadr = R(chan_base[ch] + 0x80);
+    for (int i = 0; i < sq_nops; i++)
+        if (!sq_ops[i].rd && (sq_ops[i].a & 0xFFFF) == chan_base[ch] + 0x80) sadr = sq_ops[i].v;
+    sq_nq = 0;
+    if (ch == 8) sq_ram_list(sadr);
+    sq_save(ch, sq_spr0, sq_reg0, &sq_stat0, &sq_pcr0, sq_q0);
+    for (int i = 0; i < 10; i++) { sq_kick0[i] = dma_kicks[i]; sq_qw0[i] = dma_qwords[i]; }
+    uint32_t rv_b[8], rv_a[8];
+    for (int i = 0; i < sq_nops; i++) {                              /* B: native */
+        uint32_t off = sq_ops[i].a & 0xFFFF;
+        if (sq_ops[i].rd) rv_b[i] = eereg_read(off & ~3u);
+        else eereg_write(c, off, sq_ops[i].v);
+    }
+    static uint8_t sprB[HLE_SPR_SIZE];
+    static uint32_t regB[64], statB, pcrB;
+    static uint8_t qB[SQ_MAXQ][16];
+    sq_save(ch, sprB, regB, &statB, &pcrB, qB);
+    sq_load(ch, sq_spr0, sq_reg0, sq_stat0, sq_pcr0, sq_q0);
+    for (int i = 0; i < 10; i++) { dma_kicks[i] = sq_kick0[i]; dma_qwords[i] = sq_qw0[i]; }
+    for (int i = 0; i < sq_nops; i++) {                              /* A: old path (memtrap, safe points) */
+        if (sq_ops[i].rd) rv_a[i] = (uint32_t)hle_mem_read(c, sq_ops[i].a, 4);
+        else hle_mem_write(c, sq_ops[i].a, 4, sq_ops[i].v);
+    }
+    sq_save(ch, sq_sprA, sq_regA, &sq_statA, &sq_pcrA, sq_qA);
+    sq_chk_done++;
+    uint64_t bad0 = sq_chk_bad;
+    for (int i = 0; i < sq_nops; i++)
+        if (sq_ops[i].rd && rv_a[i] != rv_b[i]) sq_bad("read", ch, sq_ops[i].a & 0xFFFF, rv_a[i], rv_b[i]);
+    for (uint32_t o = 0; o < HLE_SPR_SIZE; o += 4) {
+        uint32_t a, b;
+        memcpy(&a, sq_sprA + o, 4);
+        memcpy(&b, sprB + o, 4);
+        if (a != b) { sq_bad("spr", ch, o, a, b); break; }
+    }
+    for (int i = 0; i < 64; i++)
+        if (sq_regA[i] != regB[i]) sq_bad("reg", ch, chan_base[ch] + 4 * i, sq_regA[i], regB[i]);
+    if (sq_statA != statB) sq_bad("D_STAT", ch, 0xE010, sq_statA, statB);
+    if (sq_pcrA != pcrB) sq_bad("D_PCR", ch, 0xE020, sq_pcrA, pcrB);
+    for (int i = 0; i < sq_nq; i++)
+        if (memcmp(sq_qA[i], qB[i], 16)) {
+            uint32_t a, b;
+            memcpy(&a, sq_qA[i], 4);
+            memcpy(&b, qB[i], 4);
+            sq_bad("ram", ch, (uint32_t)(sq_qp[i] - hle_ram), a, b);
+            break;
+        }
+    (void)bad0;
+}
+
+static void sq_flush(R5900Ctx *c)
+{
+    if (sq_chk_now) {
+        if (sq_nops > 0) sq_check(c);
+    } else if (sq_cost) {
+        if (sq_cost > 50) hle_time_charge(sq_cost - 50);
+        if (c && !hle_in_intr) hle_safe_point(c, 50);
+    }
+    sq_nops = 0;
+    sq_cost = 0;
+    sq_chk_now = 0;
+}
+
+void hle_sprq_sw(R5900Ctx *c, uint32_t a, uint32_t v, int first, int last)
+{
+    uint32_t pa = sq_pa(a);
+    if (first) {
+        if (sq_nops) { sq_odd++; sq_flush(c); }
+        sq_seq++;
+        sq_chk_now = sq_chk_n > 0 && sq_seq % (uint64_t)sq_chk_n == 0;
+    }
+    if (pa < 0x10000000u || pa >= 0x10010000u) { sq_odd++; hle_mem_write(c, a, 4, v); if (last) sq_flush(c); return; }
+    if (sq_chk_now) {
+        if (sq_nops < 8) sq_ops[sq_nops++] = (SqOp){pa, v, 0};
+        else sq_odd++;
+    } else if (!sq_opt) {
+        hle_mem_write(c, a, 4, v);                                    /* x_sprdma=0: old path */
+    } else {
+        sq_native_ops++;
+        eereg_write(c, pa & 0xFFFF, v);
+        if (c && !hle_in_intr) sq_cost += 50;
+        sq_nops++;
+    }
+    if (last) sq_flush(c);
+}
+
+uint32_t hle_sprq_lw(R5900Ctx *c, uint32_t a)
+{
+    uint32_t pa = sq_pa(a);
+    if (pa < 0x10000000u || pa >= 0x10010000u) { sq_odd++; return (uint32_t)hle_mem_read(c, a, 4); }
+    if (!sq_opt && !sq_chk_now) return (uint32_t)hle_mem_read(c, a, 4);   /* x_sprdma=0: old path */
+    uint32_t v = eereg_read(pa & 0xFFFC);                             /* (pure: DMAC/D_PCR words) */
+    if (sq_chk_now) {
+        if (sq_nops < 8) sq_ops[sq_nops++] = (SqOp){pa, v, 1};
+        else sq_odd++;
+    } else {
+        sq_native_ops++;
+        if (c && !hle_in_intr) sq_cost += 50;                       /* (old path: safe point before the read) */
+        sq_nops++;
+    }
+    return v;
+}
+
+uint32_t hle_sprq_poll(R5900Ctx *c, uint32_t a)
+{
+    uint32_t pa = sq_pa(a);
+    if (!sq_opt || pa < 0x10000000u || pa >= 0x10010000u) return (uint32_t)hle_mem_read(c, a, 4);
+    sq_polls++;
+    if (c && !hle_in_intr) hle_safe_point(c, 50);
+    return eereg_read(pa & 0xFFFC);
+}
+
+static void sr_report(void);
+static void sq_report(void)
+{
+    sr_report();
+    hle_sprdma_on();
+    if (!sq_opt && !sq_seq) return;
+    LOG("sprdma: x_sprdma=%d x_sprdmac=%d: %llu sequences, %llu register accesses native, %llu CHCR polls native; "
+        "check %llu (%llu mismatches, %llu RAM list overflow), odd %llu\n", sq_opt, sq_chk_n, (unsigned long long)sq_seq,
+        (unsigned long long)sq_native_ops, (unsigned long long)sq_polls, (unsigned long long)sq_chk_done,
+        (unsigned long long)sq_chk_bad, (unsigned long long)sq_ram_over, (unsigned long long)sq_odd);
+}
+
+/* ------------------------------------------------------------------ x_sprram / x_sprramc: scratchpad work done on the data in RAM, the two transfers left out */
+#include <stdlib.h>
+static int sr_gen = -1, sr_opt, sr_chk_n;
+static uint64_t sr_calls, sr_fallback, sr_arrays, sr_chk, sr_chk_bad, sr_full, sr_full_pages, sr_host_pages;
+static uint32_t sr_p0[1024];
+static unsigned sr_logged;
+
+/* the function reached the toSPR transfer: bit 0 = work in RAM, bit 1 = check this call */
+int hle_sprram_begin(uint32_t frames, const uint32_t *node, uint32_t n, uint32_t qwc)
+{
+    if (sr_gen != hle_x_gen) {
+        sr_gen = hle_x_gen;
+        sr_opt = hle_x_opt("sprram", 1);
+        sr_chk_n = hle_x_opt("sprramc", 0);
+    }
+    if (!sr_opt && sr_chk_n <= 0) return 0;
+    uint32_t bad = (frames & 15) | (frames == 0) | (frames + 16 * qwc > hle_ram_end) | (n > 11);
+    for (uint32_t i = 0; i < n && i < 11; i++)
+        bad |= (node[i] & 15) | (node[i] == 0) | (node[i] + 16 * qwc > hle_ram_end);
+    if (bad) { sr_fallback++; return 0; }
+    sr_calls++;
+    sr_arrays += n;
+    if (sr_chk_n > 0 && sr_calls % (uint64_t)sr_chk_n == 0) return 2;
+    return sr_opt ? 1 : 0;
+}
+
+/* the register side of the transfer that is not started (ch 9: 7 accesses, ch 8: 6 accesses) */
+uint32_t hle_sprram_kick(R5900Ctx *c, int ch)
+{
+    uint32_t bit = 1u << ch, pcr = R(0xE020) | bit;
+    eereg_write(c, 0xE010, bit);
+    eereg_write(c, 0xE020, pcr);
+    R(chan_base[ch] + 0x20) = 0;
+    R(chan_base[ch]) = ch == 9 ? 0x44 : 0x04;        /* CHCR after the transfer: STR off */
+    hle_dmac_raise(ch);
+    if (c && !hle_in_intr) {
+        hle_time_charge(ch == 9 ? 300 : 250);
+        hle_safe_point(c, 50);
+    }
+    return pcr;
+}
+
+uint32_t hle_sprram_poll(R5900Ctx *c, int ch)
+{
+    if (c && !hle_in_intr) hle_safe_point(c, 50);
+    return R(chan_base[ch]);
+}
+
+/* ---- the check */
+#define SR_BLK 1024
+typedef struct { uint32_t a, n; } SrBlk;
+static SrBlk sr_blk[SR_BLK];
+static int sr_nblk;
+static uint8_t *sr_in, *sr_new;
+static uint32_t sr_cap, sr_len;
+static R5900Ctx sr_ctx;
+static uint32_t *sr_page;                            /* checksums after the RAM-direct pass */
+static int sr_do_full;
+static uint32_t sr_stack;
+
+static void sr_add(uint32_t a, uint32_t n)
+{
+    a &= 0x1FFFFFFu;
+    if (!a || a + n > hle_ram_end || sr_nblk >= SR_BLK) return;
+    sr_blk[sr_nblk++] = (SrBlk){a, n};
+    sr_len += n;
+}
+static void sr_get(uint8_t *d) { for (int i = 0; i < sr_nblk; i++) { memcpy(d, hle_ram + sr_blk[i].a, sr_blk[i].n); d += sr_blk[i].n; } }
+static void sr_put(const uint8_t *d) { for (int i = 0; i < sr_nblk; i++) { memcpy(hle_ram + sr_blk[i].a, d, sr_blk[i].n); d += sr_blk[i].n; } }
+static uint32_t sr_w(uint32_t a) { uint32_t v; memcpy(&v, hle_ram + (a & 0x1FFFFFCu), 4); return v; }
+static uint32_t sr_sum(uint32_t page)
+{
+    uint32_t h = 0;
+    const uint32_t *p = (const uint32_t *)(hle_ram + page);
+    for (int i = 0; i < 1024; i++) h = ((h << 5) | (h >> 27)) ^ (p[i] * 0x9E3779B1u);
+    return h;
+}
+
+void hle_sprram_chk_save(R5900Ctx *c, uint32_t frames, uint32_t nframes, const uint32_t *node, uint32_t n, uint32_t qwc,
+                         uint32_t vel, uint32_t sp)
+{
+    sr_nblk = 0;
+    sr_len = 0;
+    sr_stack = sp;
+    sr_add(sp, 256);                                 /* block 0: the function's frame (pointer table), not compared */
+    sr_add(frames, 16 * qwc);
+    for (uint32_t i = 0; i < n; i++) sr_add(node[i], 16 * qwc);
+    sr_add(vel, 12);
+    for (uint32_t i = 0; i < nframes; i++) sr_add(sr_w(frames + 24 * i + 16), 80);
+    if (sr_len > sr_cap) {
+        free(sr_in);
+        free(sr_new);
+        sr_cap = sr_len + 4096;
+        sr_in = malloc(sr_cap);
+        sr_new = malloc(sr_cap);
+        if (!sr_in || !sr_new) { LOG("sprram check: out of memory\n"); abort(); }
+    }
+    sr_get(sr_in);
+    sr_ctx = *c;
+}
+
+/* after the RAM-direct pass: keep its results, put the input back */
+void hle_sprram_chk_mid(R5900Ctx *c)
+{
+    sr_get(sr_new);
+    sr_do_full = sr_chk % 16 == 0;
+    if (sr_do_full && !sr_page) sr_page = malloc(hle_ram_end / 4096 * 4);
+    if (sr_do_full && sr_page)
+        for (uint32_t p = 0; p < hle_ram_end / 4096; p++) sr_page[p] = sr_sum(p * 4096);
+    if (sr_do_full) memcpy(sr_p0, hle_ram, 4096);
+    sr_put(sr_in);
+    memcpy(c->r, sr_ctx.r, sizeof c->r);
+    memcpy(c->fpr, sr_ctx.fpr, sizeof c->fpr);
+    c->fcr31 = sr_ctx.fcr31;
+}
+
+/* after the scratchpad pass and its fromSPR transfer */
+void hle_sprram_chk_end(void)
+{
+    const uint8_t *d = sr_new;
+    sr_chk++;
+    for (int i = 0; i < sr_nblk; i++) {
+        if (i) {
+            const uint8_t *q = hle_ram + sr_blk[i].a;
+            if (memcmp(d, q, sr_blk[i].n)) {
+                uint32_t o = 0, a, b;
+                while (d[o] == q[o]) o++;
+                o &= ~3u;
+                memcpy(&a, q + o, 4);
+                memcpy(&b, d + o, 4);
+                sr_chk_bad++;
+                if (sr_logged++ < 12)
+                    LOG("sprram check mismatch: call %llu block %d/%d %08x+%x scratchpad %08x ram %08x\n",
+                        (unsigned long long)sr_calls, i, sr_nblk, (unsigned)sr_blk[i].a, (unsigned)o, (unsigned)a, (unsigned)b);
+            }
+        }
+        d += sr_blk[i].n;
+    }
+    if (!sr_do_full || !sr_page) return;
+    sr_full++;
+    uint32_t top = (sr_stack & 0x1FFFFFFu) / 4096, lo = top - 1;     /* pages of the stack below / around the frame */
+    for (uint32_t p = 0; p < hle_ram_end / 4096; p++)
+        if (sr_sum(p * 4096) != sr_page[p] && (p < lo || p > top + 1)) {
+            const uint8_t *pg = hle_ram + p * 4096;
+            /* the host's own buffers live in the hole of the guest RAM: the scratchpad and the EE registers */
+            if ((pg + 4096 > hle_spr && pg < hle_spr + HLE_SPR_SIZE) || (pg + 4096 > (uint8_t *)eereg && pg < (uint8_t *)eereg + 0x10000) ||
+                (p >= 0x100 && p < 0x5A1)) {     /* the hole = the place of the PS2 code: sound buffers, GE lists */
+                sr_host_pages++;
+                continue;
+            }
+            if (p == 0)
+                for (int i = 0; i < 1024; i++) {
+                    uint32_t v;
+                    memcpy(&v, pg + 4 * i, 4);
+                    if (v != sr_p0[i] && sr_logged < 12) LOG("sprram check: word %04x ram pass %08x scratchpad pass %08x\n", 4 * i, (unsigned)sr_p0[i], (unsigned)v);
+                }
+            sr_full_pages++;
+            if (sr_full_pages <= 40) LOG("sprram check: page %08x differs (call %llu)\n", (unsigned)(p * 4096), (unsigned long long)sr_calls);
+        }
+}
+
+static void sr_report(void)
+{
+    if (sr_gen < 0) return;
+    LOG("sprram: x_sprram=%d x_sprramc=%d: %llu calls, %llu node arrays, fallback %llu; check %llu calls (%llu mismatches), "
+        "all-RAM check %llu (%llu pages differ, %llu pages of the host's own buffers left out)\n", sr_opt, sr_chk_n, (unsigned long long)sr_calls, (unsigned long long)sr_arrays,
+        (unsigned long long)sr_fallback, (unsigned long long)sr_chk, (unsigned long long)sr_chk_bad,
+        (unsigned long long)sr_full, (unsigned long long)sr_full_pages, (unsigned long long)sr_host_pages);
 }

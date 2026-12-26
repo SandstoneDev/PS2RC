@@ -169,6 +169,13 @@ static inline __attribute__((always_inline)) void zma_loop(volatile ZmaCtl *c, c
         uint32_t k = rd & (ZMA_CMDS - 1u);
         uint32_t w0 = cmds[2u * k], w1 = cmds[2u * k + 1u];
         uint32_t op = SPU2C_OP(w0);
+        if (op == SPU2C_RENDER) {                                 /* x_mejob: the main core waits */
+            volatile ZmaJobs *jt = (volatile ZmaJobs *)(uintptr_t)c->jobs;   /* synchronously for a 3D batch, */
+            if (jt && jt->job_first && zma_job_step(jt, sim)) {    /* the queued audio has ~100s of ms of ring */
+                jt->first_units = jt->first_units + 1u;            /* slack: one job unit first, then the */
+                continue;                                         /* exit / hop / command checks again */
+            }
+        }
         if (op == SPU2C_RAMW) {                                   /* the main core rewrote SPU RAM [w1, w1+size) */
             uint32_t size = w0 >> 8;
             if (sim) { }
@@ -349,6 +356,7 @@ static void jobs_init(void)
     g_jobs = (volatile ZmaJobs *)UNC_ADDR(&g_jobs_mem);
     volatile uint32_t *w = (volatile uint32_t *)g_jobs;
     for (uint32_t i = 0; i < sizeof(ZmaJobs) / 4u; i++) w[i] = 0;
+    g_jobs->job_first = 1u;                       /* x_mejob=1 is the default */
     if (w3dme_poll) hle_me_job_add(w3dme_poll, "w3d");
 }
 
@@ -384,6 +392,13 @@ void hle_me_jobs_idle(uint32_t nops)
 {
     jobs_init();
     g_jobs->idle_nops = nops > 65536u ? 65536u : nops;
+}
+
+/* x_mejob=1: job units before the queued audio RENDER commands (the output hop stays first) */
+void hle_me_jobs_first(int on)
+{
+    jobs_init();
+    g_jobs->job_first = on ? 1u : 0u;
 }
 
 static void cal_reset(volatile HleMeHdr *h)
@@ -540,6 +555,9 @@ void hle_me_jobs_info(char *out, int n)
                       (unsigned)js->units, busy * k / 1000.0, js->units ? busy * k / js->units : 0.0, js->max * k,
                       (unsigned)js->over);
     }
+    if (g_jobs->job_first && o < n - 8)
+        o += snprintf(out + o, (size_t)(n - o), "; x_mejob 1: %u units ahead of queued audio renders",
+                      (unsigned)g_jobs->first_units);
     if (J.starts || J.fails)
         snprintf(out + o, (size_t)(n > o ? n - o : 0), "; jobs-only loop: %u start(s), %u failure(s) (%s)",
                  (unsigned)J.starts, (unsigned)J.fails, J.why);

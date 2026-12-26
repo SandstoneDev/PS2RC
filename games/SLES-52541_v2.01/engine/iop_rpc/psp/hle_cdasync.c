@@ -21,13 +21,14 @@
 int hle_disc_read_lsn_quiet(uint32_t lsn, uint32_t nsect, void *dst);
 void hle_plat_disc_lock_create(void);
 
-int hle_cdasync_opt = 0;                       /* ps2rc.cfg disc_async=1 */
+int hle_cdasync_opt = 1;                       /* ps2rc.cfg disc_async (default on) */
 #define NCH 8
 static struct { volatile int busy; uint32_t lsn, n; void *dst; } job[NCH];
 static volatile int ring[NCH * 2];
 static volatile unsigned ring_w, ring_r;
 static SceUID sem_work = -1, ev_done = -1, th = -1;
 static int dead;                                /* the thread could not be created: synchronous reads */
+static volatile int quitting;
 static uint64_t st_reads, st_sectors, st_busy_polls, st_sync_waits, st_sync_us, st_reissue_waits, st_errors;
 static uint32_t st_sync_max_us, st_read_max_us;
 static uint64_t st_read_us;
@@ -37,6 +38,7 @@ static int reader(SceSize args, void *argp)
     (void)args; (void)argp;
     for (;;) {
         if (sceKernelWaitSema(sem_work, 1, NULL) < 0) return 0;
+        if (quitting && ring_r == ring_w) return 0;
         unsigned r = ring_r;
         int ch = ring[r % (NCH * 2)];
         ring_r = r + 1;
@@ -49,6 +51,25 @@ static int reader(SceSize args, void *argp)
         sceKernelSetEventFlag(ev_done, 1u << ch);
     }
     return 0;
+}
+
+/* No new requests at exit. Drain queued reads before closing their file descriptors; never kill a reader in I/O. */
+int hle_cdasync_shutdown(unsigned timeout_us)
+{
+    dead = 1;
+    if (th < 0) return 0;
+    quitting = 1;
+    if (sceKernelSignalSema(sem_work, 1) < 0) return -1;
+    SceUInt timeout = timeout_us;
+    int rc = sceKernelWaitThreadEnd(th, &timeout);
+    if (rc < 0) return rc;
+    rc = sceKernelDeleteThread(th);
+    if (rc < 0) return rc;
+    th = -1;
+    int a = sem_work >= 0 ? sceKernelDeleteSema(sem_work) : 0;
+    int b = ev_done >= 0 ? sceKernelDeleteEventFlag(ev_done) : 0;
+    sem_work = ev_done = -1;
+    return a < 0 ? a : b;
 }
 
 static int ready(void)

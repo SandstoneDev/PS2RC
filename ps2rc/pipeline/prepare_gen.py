@@ -353,6 +353,12 @@ def fnmap(extras):
     return "\n".join(lines) + "\n"
 
 
+def guest_opt(path):
+    sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+    from guest_opt import GuestOpt
+    return GuestOpt(path)
+
+
 def write_if_changed(dst, text):
     old = open(dst, encoding="ascii").read() if os.path.exists(dst) else None
     if old != text:
@@ -363,7 +369,7 @@ def write_if_changed(dst, text):
 
 def main():
     argv = sys.argv[1:]
-    opts = {"--trapset": None, "--textpatch": None, "--zones": None, "--native": None, "--sites": None}
+    opts = {"--trapset": None, "--textpatch": None, "--zones": None, "--native": None, "--sites": None, "--guest-opt": None}
     callflush = []
     fix_mfc0 = False
     zone_track = False
@@ -413,12 +419,14 @@ def main():
         bad = sorted(ctx.native & (names | patched))
         if bad:
             sys.exit("--native: hooked / traced / patched functions cannot be native: %s" % ", ".join(bad))
+    gopt = guest_opt(opts["--guest-opt"]) if opts["--guest-opt"] else None
     changed = 0
     sources = [(gen, f, False) for f in sorted(os.listdir(gen)) if f.endswith((".c", ".h")) and f != "r5900_rt.h"
                and f not in ("hle_fnmap.c", "hle_zones.c")]
     if patch:
         sources += [(patch, f, True) for f in sorted(os.listdir(patch)) if f.endswith((".c", ".h"))]
     tabled = set()
+    prepared = []
     for d, f, is_patch in sources:
         text = open(os.path.join(d, f), encoding="ascii").read()
         if f.endswith(".c"):
@@ -426,7 +434,17 @@ def main():
             tabled |= {n for _a, n in TABENTRY.findall(text)} if f.endswith("_tab.c") else set()
             if is_main_tab(f):                    # the main program's table (not an overlay's / extra unit's)
                 text = main_lookup(text)
-        changed += write_if_changed(os.path.join(out, f), text)
+        if gopt:                                  # two passes: a rule may copy a function of another unit
+            if f.endswith(".c"):
+                gopt.scan(text)
+            prepared.append((f, text))
+        else:
+            changed += write_if_changed(os.path.join(out, f), text)
+    ngopt = 0
+    for f, text in prepared:
+        changed += write_if_changed(os.path.join(out, f), gopt.apply(text) if f.endswith(".c") else text)
+    if gopt:
+        ngopt = gopt.finish()
     extras = sorted(ctx.defined - tabled)
     changed += write_if_changed(os.path.join(out, "hle_fnmap.c"), fnmap(extras))
     changed += write_if_changed(os.path.join(out, "hle_zones.c"), zones_unit(zones, ctx.found, zone_track))
@@ -456,11 +474,11 @@ def main():
     s = ctx.stats
     print("prepare_gen: %d hooks applied, %d stubs replaced by re-translated bodies, %d loop back-edges counted, "
           "%d extra functions mapped, %d text patches, trap set %d functions (%d accesses trap, %d gp/sp-based stay "
-          "plain), %d MFC0 reloads, %d call flushes, %d profiler zones, %d native fast paths, %d call sites; %d units "
+          "plain), %d MFC0 reloads, %d call flushes, %d profiler zones, %d native fast paths, %d call sites, %d function edits; %d units "
           "+ 2 generated files, %d written or removed"
           % (len(ctx.found), len(patched), s["backedges"], len(extras), len(rules), s["trapped_fns"],
              s["trapped_accesses"], s["gpsp_plain"], s["mfc0_reloads"], s["callflush"], len(zones), len(ctx.native_found), len(ctx.site_hits),
-             len(sources), changed))
+             ngopt, len(sources), changed))
 
 
 if __name__ == "__main__":

@@ -403,6 +403,132 @@ static void env_counter_advance(Spu2Voice *v, uint32_t cinc, uint32_t n)
     v->env_counter = ((n - k) % period) * cinc;
 }
 
+/* ------------------------------------------------------------------ audio_batch=1
+ * Voice by voice in three steps - decode everything the span needs, resample, add - instead of asking after every
+ * sample whether the block has ended. Bit-identical to fast_span and to x_slow_span's constant run: both volumes and
+ * the envelope level are constant over the span. Works for loops (also to an address 8 bytes into a block); a block that
+ * ends the voice is left to the old loops: returns the ticks done, all of them before that block's last sample.
+ * No statics (both CPUs run this file), 2.2 KB of stack, no libc. */
+static inline int32_t batch_sat16(int32_t x)
+{
+#if defined(__psp__) || defined(HLE_PSP)
+    __asm__("max %0, %0, %1\n\tmin %0, %0, %2" : "+r"(x) : "r"(-32768), "r"(32767));
+    return x;
+#else
+    return clamp16(x);
+#endif
+}
+static void __attribute__((noinline, aligned(64))) batch_adpcm(const uint8_t *src, int16_t *dst, int32_t *h1, int32_t *h2)
+{
+    uint32_t sh = src[0] & 15u, fl = src[0] >> 4;
+    if (sh > 12) sh = 9;
+    if (fl > 4) fl = 0;
+    sh += 16;
+    const int32_t f0 = ADPCM_FILTER[fl][0], f1 = ADPCM_FILTER[fl][1];
+    int32_t a = *h1, b = *h2;
+    const uint8_t *e = src + 16;
+    src += 2;
+    if (!fl) {
+        do {
+            uint32_t w = *src++;
+            b = (int32_t)(w << 28) >> sh;
+            a = (int32_t)(w >> 4 << 28) >> sh;
+            dst[0] = (int16_t)b;
+            dst[1] = (int16_t)a;
+            dst += 2;
+        } while (src != e);
+    } else {
+        do {
+            uint32_t w = *src++;
+            b = batch_sat16(((int32_t)(w << 28) >> sh) + ((a * f0 + b * f1 + 32) >> 6));
+            dst[0] = (int16_t)b;
+            a = batch_sat16(((int32_t)(w >> 4 << 28) >> sh) + ((b * f0 + a * f1 + 32) >> 6));
+            dst[1] = (int16_t)a;
+            dst += 2;
+        } while (src != e);
+    }
+    *h1 = a;
+    *h2 = b;
+}
+static void __attribute__((noinline, aligned(64))) batch_mix(const int16_t *b, int32_t *al, int32_t *ar, uint32_t n,
+                                                            uint32_t pos, uint32_t pitch, int32_t ge, const int32_t *g)
+{
+    const int32_t gl = g[0], gr = g[1];
+    do {
+        const int16_t *p = b + (pos >> 12);
+        int32_t a = p[0], o = a + (((p[1] - a) * (int32_t)(pos & 0xFFFu)) >> 12);
+        o = (o * ge) >> 15;
+        *al++ += (o * gl) >> 15;
+        *ar++ += (o * gr) >> 15;
+        pos += pitch;
+    } while (--n);
+}
+static uint32_t __attribute__((noinline)) batch_span(Spu2 *s, Spu2Voice *v, unsigned vi, int32_t *al, int32_t *ar,
+                                                     uint32_t n, uint32_t pitch, int32_t ge)
+{
+    if ((v->lsa & 15u) > 8u || !v->decoded) return 0;       /* the driver aligns to 8 bytes; anything else: old loops */
+    int16_t buf[2 + 28 + ((SPU2_BLOCK_FRAMES * 0x3FFFu + 0xFFFu) >> 12) + 28];
+    uint32_t pos = v->counter, end = pos + pitch * n, adv = end >> 12, have = 28u - v->idx, idx = v->idx, k;
+    const int16_t *d = v->dec + idx, *cur = 0;             /* cur: the current block in buf (0: it is in v->dec) */
+    int16_t *q = buf + 2;
+    buf[0] = (int16_t)v->s_prev;
+    buf[1] = (int16_t)v->s_cur;
+    for (k = adv < have ? adv : have; k; k--) *q++ = *d++;
+    if (adv < have) {
+        idx += adv;
+    } else {
+        uint32_t f = have;                                  /* samples in buf; the current block ends at f */
+        for (;;) {
+            uint32_t next, addr;
+            if (v->flags & FLAG_LOOP_END) {
+                if (!(v->flags & FLAG_REPEAT)) {            /* the voice ends with sample f: stop before it */
+                    n = ((f << 12) - 1u - pos) / pitch;     /* f >= 1, pos < 4096; pitch 0 never gets here */
+                    end = pos + pitch * n;
+                    adv = end >> 12;
+                    /* a tick moves at most 4 samples and a block entered above has at least 12: adv is inside it */
+                    idx = 28u - (f - adv);
+                    break;
+                }
+                s->endx |= (uint64_t)1 << vi;
+                next = v->lsa;
+            } else {
+                next = v->blk + 16;
+            }
+            addr = next & RAM_MASK & ~15u;                  /* enter_block, the samples straight into buf */
+            v->blk = addr;
+            v->flags = s->ram[addr + 1];
+            if ((v->flags & FLAG_LOOP_START) && !v->lsa_written) v->lsa = addr;
+            if (s->irq_enable && (s->irqa & ~15u) == addr) {
+                s->irq_latched = 1;
+                s->irq_enable = 0;
+            }
+            uint32_t i0 = (next & 15u) * 2u;
+            if (i0 > 27) i0 = 27;
+            if (!i0) {
+                batch_adpcm(s->ram + addr, q, &v->h1, &v->h2);
+                cur = q;
+                q += 28;
+            } else {
+                batch_adpcm(s->ram + addr, v->dec, &v->h1, &v->h2);
+                cur = 0;
+                for (k = i0; k < 28u; k++) *q++ = v->dec[k];
+            }
+            if (adv - f < 28u - i0) { idx = i0 + (adv - f); break; }
+            f += 28u - i0;
+        }
+    }
+    if (cur) { int16_t *w = v->dec; for (k = 28; k; k--) *w++ = *cur++; }
+    if (!n) return 0;
+    const int32_t g[2] = {v->vl.value, v->vr.value};
+    if (g[0] | g[1]) batch_mix(buf, al, ar, n, pos, pitch, ge, g);
+    v->idx = (uint8_t)idx;
+    v->s_prev = buf[adv];
+    v->s_cur = buf[adv + 1];
+    v->counter = end & 0xFFFu;
+    s->n_batch += n;
+    return n;
+}
+
 /* the fast-path sample loop with the voice state in locals; returns the index of the first tick not rendered.
  * Kept out of line so the compiler gives its few live values registers (inlined, psp-gcc spills them). */
 #if defined(__GNUC__)
@@ -411,6 +537,8 @@ __attribute__((noinline))
 static uint32_t fast_span(Spu2 *s, Spu2Voice *v, unsigned vi, int32_t *al, int32_t *ar, uint32_t i, uint32_t n,
                           uint32_t pitch, int nearest)
 {
+    if (s->x_batch && n - i >= 8u && !nearest && !s->tap && (i += batch_span(s, v, vi, al + i, ar + i, n - i, pitch, 0x7FFF)) >= n)
+        return i;
     const int32_t gl = v->vl.value, gr = v->vr.value;
     uint32_t counter = v->counter, idx = v->idx;
     int32_t sp = v->s_prev, sc = v->s_cur;
@@ -629,6 +757,13 @@ static uint32_t x_slow_span(Spu2 *s, Spu2Voice *v, unsigned vi, int32_t *al, int
         if (L < 2) continue;
         const int32_t gl = vl, gr = vr, ge = env;
         uint32_t t = 0, stopped = 0;
+        if (s->x_batch && L >= 16u && !nearest && !tap && decoded) {   /* the run without its block tests */
+            v->vl.value = gl; v->vr.value = gr;
+            v->counter = counter; v->idx = (uint8_t)idx; v->s_prev = sp; v->s_cur = sc;
+            t = batch_span(s, v, vi, al + i, ar + i, L, pitch, ge);
+            i += t;
+            counter = v->counter; idx = v->idx; sp = v->s_prev; sc = v->s_cur;
+        }
         for (; t < L && !stopped; t++, i++) {
             int32_t smp2 = nearest ? sc : sp + (((sc - sp) * (int32_t)(counter & 0xFFF)) >> 12);
             int32_t o2 = (smp2 * ge) >> 15;
@@ -673,7 +808,7 @@ static uint32_t x_slow_span(Spu2 *s, Spu2Voice *v, unsigned vi, int32_t *al, int
 static void x_quiet_ticks(Spu2Voice *v, uint32_t n)
 {
     XVolP pl, pr;
-    XEnvP pe;
+    XEnvP pe = {0, 0, 0, 0, 0};                                 /* read only while the voice sounds */
     xvol_init(&pl, v->vl.reg);
     xvol_init(&pr, v->vr.reg);
     int phase = v->phase;
@@ -717,13 +852,15 @@ static void x_quiet_ticks(Spu2Voice *v, uint32_t n)
 static void render_block(Spu2 *s, int16_t *out, uint32_t n)
 {
     int32_t acc[2][2][SPU2_BLOCK_FRAMES];                       /* [core][L/R][frame] */
+    const int nomix = s->x_fast107 && s->x_state_only && !out; /* the state-only engine: nothing is mixed here */
+    if (!nomix)
     for (unsigned c = 0; c < 2; c++)
         for (unsigned ch = 0; ch < 2; ch++)
             for (uint32_t i = 0; i < n; i++) acc[c][ch][i] = 0;
     uint32_t sounding = 0;
     const int nearest = s->interp == SPU2_INTERP_NEAREST;
     uint8_t quiet[SPU2_VOICES];
-    const int culling = s->mix_limit && s->mix_limit < SPU2_VOICES && !s->tap;
+    const int culling = !nomix && s->mix_limit && s->mix_limit < SPU2_VOICES && !s->tap;
     if (culling) select_quiet(s, quiet);
     for (unsigned vi = 0; vi < SPU2_VOICES; vi++) {
         Spu2Voice *v = &s->v[vi];
@@ -766,8 +903,10 @@ static void render_block(Spu2 *s, int16_t *out, uint32_t n)
         }
         if (i < n) {                                            /* silent for the rest of the block */
             uint32_t m = n - i;
-            if ((v->vl.reg | v->vr.reg) & 0x8000)
-                for (uint32_t k = 0; k < m; k++) { spu2_vol_tick(&v->vl); spu2_vol_tick(&v->vr); }
+            if ((v->vl.reg | v->vr.reg) & 0x8000) {
+                if (s->x_fast107 && !s->x_ref) x_quiet_ticks(v, m);   /* the same ticks, run-length */
+                else for (uint32_t k = 0; k < m; k++) { spu2_vol_tick(&v->vl); spu2_vol_tick(&v->vr); }
+            }
             uint32_t total = v->counter + pitch * m;
             v->counter = total & 0xFFFu;
             skip(s, v, vi, total >> 12);

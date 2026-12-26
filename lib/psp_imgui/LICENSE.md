@@ -1,11 +1,17 @@
-# Licences of lib/psp_imgui
+# Licences of psp_imgui
 
-| Files | Licence |
+The PSP wrapper, configuration, tools, example and documentation are available under
+the MIT License, Copyright (c) 2026 SandstoneDev. Full text: `LICENSE`.
+This grant supersedes the earlier PS2RC licence for these files, effective 2026-11-25.
+It applies to this library only; it does not relicense the rest of PS2RC.
+
+| Component | Licence and notice |
 |---|---|
-| `third_party/imgui/` - Dear ImGui 1.91.9b, unchanged (`third_party/imgui_files.sha256`) | MIT, Copyright (c) 2014-2025 Omar Cornut - full text in `third_party/imgui/LICENSE.txt` |
-| `pimgui_font13.h` - glyphs of ProggyClean.ttf (13 px) baked by `lib/psp_imgui/tools/bake_font.cpp` | MIT, Copyright (c) 2004, 2005 Tristan Grimmer (http://www.proggyfonts.net) |
-| everything else here (`psp_imgui.*`, `pimgui_imconfig.h`, `lib/psp_imgui/tools/`, `lib/psp_imgui/example/`, this README) | the repository's licence (PS2RC License, `LICENSE` at the top of the repository) |
+| Dear ImGui 1.91.9b, unchanged | MIT; Copyright (c) 2014-2025 Omar Cornut; `third_party/imgui/LICENSE.txt` |
+| Baked ProggyClean font (`pimgui_font13.h`) | MIT; Copyright (c) 2004, 2005 Tristan Grimmer; `LICENSES/ProggyClean-MIT.txt` |
+| Embedded imstb headers | Their MIT / public-domain alternatives are preserved in each header; MIT may be selected |
 
-A program that uses psp_imgui must keep the Dear ImGui and ProggyClean copyright notices (the MIT licence's only
-condition), e.g. in its README or credits: "Dear ImGui (c) Omar Cornut, MIT licence; ProggyClean font (c) Tristan
-Grimmer, MIT licence".
+Keep the relevant copyright and permission notices when redistributing source or
+substantial portions in a binary. An in-game credit screen is not required.
+See `NOTICE.md` for the component map. No PS2RC-specific usage or platform restrictions
+are added to this standalone library's MIT grant.

@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2026 SandstoneDev
 /* main.c - psp_imgui example: a settings screen driven by the D-pad, in C, on the PSP GE.
  * Build: make (pspsdk; see Makefile). Controls: Up / Down choose, Left / Right change, Cross activates, START quits. */
 #include <pspkernel.h>
@@ -63,8 +65,7 @@ int main(void)
         if (pimgui_row_button("Quit")) running = 0;
         pimgui_rows_end();
         pimgui_separator();
-        pimgui_marquee("Help line: text that does not fit is never shrunk - it scrolls, like the derma panels of "
-                       "the PSP UI it was copied from.", 0, 1, pimgui_rows_focus_time(), 0);
+        pimgui_marquee("Help line: long text stays readable at its original pixel size and scrolls when focused.", 0, 1, pimgui_rows_focus_time(), 0);
         pimgui_hint(PIMGUI_UP | PIMGUI_DOWN, "choose");
         pimgui_hint(PIMGUI_LEFT | PIMGUI_RIGHT, "change");
         pimgui_hint(PIMGUI_START, "quit");

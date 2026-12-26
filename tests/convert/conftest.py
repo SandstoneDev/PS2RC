@@ -28,3 +28,10 @@ import pytest  # noqa: E402
 def _private_work_root(tmp_path, monkeypatch):
     """The converter's default work folder is %LOCALAPPDATA%/PS2RC/work: the tests' own, never the user's."""
     monkeypatch.setenv("LOCALAPPDATA", str(tmp_path / "localappdata"))
+
+
+@pytest.fixture(autouse=True)
+def _image_writer(monkeypatch):
+    """The converter offers a game folder only; the image writer behind it is still tested."""
+    from ps2rc.convert import pipeline
+    monkeypatch.setattr(pipeline, "OUTPUT_FORMATS", ("eboot", "iso"))

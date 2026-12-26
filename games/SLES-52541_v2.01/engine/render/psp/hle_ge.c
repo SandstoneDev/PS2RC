@@ -66,6 +66,7 @@
 #include "hle_fast.h"                                      /* x_aflip (hle_x_opt) */
 #include "hle_hud.h"                                       /* HUD transform (hle_hud.c) */
 #include "hle_menu.h"                                      /* the in-game settings menu */
+#include "hle_diag_metrics.h"
 
 int hle_ge_on;
 int hle_ge_guest_im2d = 0;                 /* default 0 (ps2rc.cfg im2d_guest=1 = the old behaviour) */
@@ -163,12 +164,12 @@ static uint64_t open_us;
 static const char *const gs_name[GS_N] = {"other", "clear", "2d", "w3d-me", "w3d-main", "fx", "postfx", "flip"};
 int hle_ab_probe_due(int *v) __attribute__((weak));     /* the in-run A/B (developer module) */
 extern int ge_list_executed[2];                          /* libpspgu */
-static SceUID af_go = -1, af_done = -1;
+static SceUID af_go = -1, af_done = -1, af_tid = -1;
 static volatile int af_pending, af_buf, af_id, af_quit;
 static int af_x = 1, af_gen = -1, af_broken;
 static uint64_t st_aflips, st_af_settles, st_af_timeouts, af_wait_us;
 static uint32_t af_wait_max;
-static void present(int b);
+static void present(int b, int kind);
 
 void hle_ge_ser_mark(int cat) { ser_want = cat; if (ser_frame) ser_marks[ser_v][cat]++; }
 uint64_t hle_ge_open_us(void) { return open_us; }
@@ -876,7 +877,7 @@ static int af_thread(SceSize args, void *argp)
     for (;;) {
         if (sceKernelWaitSema(af_go, 1, NULL) < 0 || af_quit) break;
         sceGeListSync(af_id, 0);                  /* that list done (an id already retired returns at once) */
-        present(af_buf);
+        present(af_buf, HDM_GAME);
         sceKernelSignalSema(af_done, 1);
     }
     return 0;
@@ -1834,7 +1835,7 @@ static void overlay(void)
    is the modifier), as with the log-text toggle. */
 static int opt_fps;
 static uint64_t fps_t0, fps_flips0;
-static char fps_txt[32];
+static char fps_txt[64];
 static int fps_len;
 static uint32_t fps_prev_buttons;
 
@@ -1852,25 +1853,13 @@ static void fps_toggle_poll(void)
     fps_prev_buttons = b;
 }
 
-static void fps_draw(void)
+/* one line at the top of display buffer b: a dark box, then the text */
+static void osd_text(int b, int x0, uint32_t col, const char *txt, int len)
 {
-    fps_toggle_poll();
-    if (!opt_fps) return;
-    uint64_t now = sceKernelGetSystemTimeWide();
-    if (!fps_t0) { fps_t0 = now; fps_flips0 = st_flips; }
-    else if (now - fps_t0 >= 500000u) {
-        uint64_t n = st_flips - fps_flips0, dt = now - fps_t0;
-        fps_len = snprintf(fps_txt, sizeof fps_txt, "%4.1f FPS %3.0f ms", (double)n * 1e6 / (double)dt,
-                           n ? (double)dt / 1000.0 / (double)n : 0.0);
-        if (fps_len < 0 || fps_len >= (int)sizeof fps_txt) fps_len = 0;
-        fps_t0 = now;
-        fps_flips0 = st_flips;
-    }
-    if (fps_len <= 0) return;
     int ng = 0;
-    for (int i = 0; i < fps_len; i++) ng += fps_txt[i] != ' ';
+    for (int i = 0; i < len; i++) ng += txt[i] != ' ';
     list_room((uint32_t)ng * 20u + 512u);
-    sceGuDrawBufferList(GU_PSM_5650, (void *)fb_off[draw_buf], FB_STRIDE);   /* a resync above restarts on P */
+    sceGuDrawBufferList(GU_PSM_5650, (void *)fb_off[b], FB_STRIDE);   /* a resync above restarts on P */
     ge3d_leave();
     sceGuDisable(GU_DEPTH_TEST);
     sceGuDepthMask(GU_TRUE);
@@ -1882,8 +1871,8 @@ static void fps_draw(void)
     sceGuDisable(GU_TEXTURE_2D);
     sceGuColor(0xA0000000u);
     struct BV { int16_t x, y, z; } *bv = sceGuGetMemory(2 * (int)sizeof(struct BV) + 4);
-    bv[0].x = 0; bv[0].y = 0; bv[0].z = 0;
-    bv[1].x = (int16_t)(fps_len * 7 + 3); bv[1].y = 10; bv[1].z = 0;
+    bv[0].x = (int16_t)(x0 - 2); bv[0].y = 0; bv[0].z = 0;
+    bv[1].x = (int16_t)(x0 + len * 7 + 1); bv[1].y = 10; bv[1].z = 0;
     sceGuDrawArray(GU_SPRITES, GU_VERTEX_16BIT | GU_TRANSFORM_2D, 2, NULL, bv);
     sceGuEnable(GU_TEXTURE_2D);
     sceGuTexMode(GU_PSM_T4, 0, 0, 0);
@@ -1896,14 +1885,14 @@ static void fps_draw(void)
     sceGuTexFlush();
     sceGuEnable(GU_ALPHA_TEST);
     sceGuAlphaFunc(GU_GREATER, 0, 0xFF);
-    sceGuColor(0xFF40FF40u);                               /* green text */
+    sceGuColor(col);
     struct TV { uint16_t u, v; int16_t x, y, z; } *tv = sceGuGetMemory(ng * 2 * (int)sizeof(struct TV) + 4);
     int k = 0;
-    for (int i = 0; i < fps_len; i++) {
-        unsigned ch = (unsigned char)fps_txt[i];
+    for (int i = 0; i < len; i++) {
+        unsigned ch = (unsigned char)txt[i];
         if (ch == ' ') continue;
         uint16_t u = (uint16_t)((ch & 15) * 8), v = (uint16_t)((ch >> 4) * 8);
-        int16_t x = (int16_t)(2 + i * 7), y = 1;
+        int16_t x = (int16_t)(x0 + i * 7), y = 1;
         tv[k].u = u; tv[k].v = v; tv[k].x = x; tv[k].y = y; tv[k].z = 0; k++;
         tv[k].u = (uint16_t)(u + 7); tv[k].v = (uint16_t)(v + 8); tv[k].x = (int16_t)(x + 7);
         tv[k].y = (int16_t)(y + 8); tv[k].z = 0; k++;
@@ -1911,6 +1900,39 @@ static void fps_draw(void)
     if (k) sceGuDrawArray(GU_SPRITES, GU_TEXTURE_16BIT | GU_VERTEX_16BIT | GU_TRANSFORM_2D, k, NULL, tv);
     cur_tex = NULL;
     cur_sb = cur_db = cur_filter = cur_wrap = cur_texon = -1;
+}
+
+/* In an emulator every shown picture (game, menu, movie) carries the port's name; there is no setting for it. On a PSP
+   the probe answers "no" and nothing is drawn. */
+int hle_psp_is_emulator(void);
+static void mark_draw(int b)
+{
+    static const char txt[] = "PS2RC by SandstoneDev";
+    enum { LEN = sizeof txt - 1 };
+    if (hle_psp_is_emulator()) osd_text(b, (SCR_W - LEN * 7) / 2, 0xE0FFFFFFu, txt, LEN);
+}
+
+static void fps_draw(void)
+{
+    fps_toggle_poll();
+    if (!opt_fps) return;
+    if (hle_diag_metrics_on) {
+        fps_len = hle_diag_metrics_osd(fps_txt, sizeof fps_txt);
+        if (fps_len < 0 || fps_len >= (int)sizeof fps_txt) fps_len = 0;
+    } else {
+        uint64_t now = sceKernelGetSystemTimeWide();
+        if (!fps_t0) { fps_t0 = now; fps_flips0 = st_flips; }
+        else if (now - fps_t0 >= 500000u) {
+            uint64_t n = st_flips - fps_flips0, dt = now - fps_t0;
+            fps_len = snprintf(fps_txt, sizeof fps_txt, "%4.1f FPS %3.0f ms", (double)n * 1e6 / (double)dt,
+                               n ? (double)dt / 1000.0 / (double)n : 0.0);
+            if (fps_len < 0 || fps_len >= (int)sizeof fps_txt) fps_len = 0;
+            fps_t0 = now;
+            fps_flips0 = st_flips;
+        }
+    }
+    if (fps_len <= 0) return;
+    osd_text(draw_buf, 2, 0xFF40FF40u, fps_txt, fps_len);              /* green text */
 }
 
 /* the in-game menu switches the fps counter and the log text live (ps2rc.cfg show_fps / ge_text) */
@@ -1984,7 +2006,7 @@ static void dump_frame(uint32_t src_off, const char *name, uint64_t flip)
     LOG("GE dump: flip %llu -> %s\n", (unsigned long long)flip, path);
 }
 
-static void present(int b);
+static void present(int b, int kind);
 static void p32_present(uintptr_t vram);
 
 /* ------------------------------------------------------------------ the in-game settings menu
@@ -2012,6 +2034,7 @@ static int menu_frame_begin(void)
 }
 static void menu_frame_end(int shot)
 {
+    mark_draw(draw_buf);
     list_sync();
     cur_tex = NULL;
     cur_sb = cur_db = cur_filter = cur_wrap = cur_texon = -1;
@@ -2019,12 +2042,16 @@ static void menu_frame_end(int shot)
         dump_frame(fb_off[draw_buf], "menu_shot", (uint64_t)shot);
         dump_frame(p_off(), "menu_game", (uint64_t)shot);
     }
-    present(draw_buf);
+    present(draw_buf, HDM_MENU);
 }
 static void menu_poll(void)
 {
     static const HleMenuGe ge = {menu_frame_begin, menu_frame_end};
-    if (hle_menu_run) hle_menu_run(&ge);
+    if (hle_menu_run) {
+        if (hle_diag_metrics_on) hle_diag_metrics_exclude(HDM_MENU, 1);
+        hle_menu_run(&ge);
+        if (hle_diag_metrics_on) hle_diag_metrics_exclude(HDM_MENU, 0);
+    }
     hle_menu_req = 0;
 }
 
@@ -2062,21 +2089,39 @@ static void p32_present(uintptr_t vram)
     cur_zmode = 0;
 }
 
-static void present(int b)
+/* IMMEDIATE observation, not a VBlank wait. A crossing VCount makes the sample unusable; requests overwritten
+   between these polls stay UNKNOWN. This intentionally does not claim exact LCD latch timestamps or FPS. */
+static void diag_display_observe(void)
+{
+    void *top = NULL;
+    int stride = 0, format = 0, b = -1;
+    unsigned v0 = sceDisplayGetVcount();
+    int rc = sceDisplayGetFrameBuf(&top, &stride, &format, PSP_DISPLAY_SETBUF_IMMEDIATE);
+    unsigned v1 = sceDisplayGetVcount();
+    uintptr_t ptr = (uintptr_t)top & 0x1fffffffu, base = (uintptr_t)sceGeEdramGetAddr() & 0x1fffffffu;
+    for (int i = 0; i < 3; i++) if (ptr == base + fb_off[i]) b = i;
+    hle_diag_metrics_observe(v1, b, rc >= 0 && v0 == v1 && b >= 0 && stride == FB_STRIDE &&
+                              format == PSP_DISPLAY_PIXEL_FORMAT_565);
+}
+static void present(int b, int kind)
 {
     int locked = ge_lock(0);
     if (scr != SCR_FINAL) {
+        if (hle_diag_metrics_on) diag_display_observe();
         void *addr = (void *)((uintptr_t)sceGeEdramGetAddr() + fb_off[b]);
         if (first_present) {
             sceDisplaySetMode(0, SCR_W, SCR_H);
-            sceDisplaySetFrameBuf(addr, FB_STRIDE, PSP_DISPLAY_PIXEL_FORMAT_565, PSP_DISPLAY_SETBUF_NEXTFRAME);
+            unsigned vc = hle_diag_metrics_on ? sceDisplayGetVcount() : 0;
+            int rc = sceDisplaySetFrameBuf(addr, FB_STRIDE, PSP_DISPLAY_PIXEL_FORMAT_565, PSP_DISPLAY_SETBUF_NEXTFRAME);
+            if (hle_diag_metrics_on) hle_diag_metrics_request(kind, b, vc, rc);
             sceDisplayWaitVblankStart();                   /* once: the 8888 boot screen leaves VRAM 0..0x88000 */
             disp = b;
             pend = -1;
             first_present = 0;
         } else {
             unsigned vb = sceDisplayGetVcount();
-            sceDisplaySetFrameBuf(addr, FB_STRIDE, PSP_DISPLAY_PIXEL_FORMAT_565, PSP_DISPLAY_SETBUF_NEXTFRAME);
+            int rc = sceDisplaySetFrameBuf(addr, FB_STRIDE, PSP_DISPLAY_PIXEL_FORMAT_565, PSP_DISPLAY_SETBUF_NEXTFRAME);
+            if (hle_diag_metrics_on) hle_diag_metrics_request(kind, b, vb, rc);
             unsigned va = sceDisplayGetVcount();
             if (pend >= 0 && (vb != pend_vc || va != vb)) disp = pend;   /* the old pending one was (maybe) shown */
             pend = b;
@@ -2085,6 +2130,7 @@ static void present(int b)
         if (scr != SCR_GE) scr = SCR_GE;                   /* the boot console / a stall view ends here */
         last_present_us = sceKernelGetSystemTimeWide();
         st_presented++;
+        if (hle_diag_metrics_on) diag_display_observe();
     }
     ge_unlock(locked);
 }
@@ -2101,6 +2147,7 @@ void hle_ge_flip(uint32_t raster)
     }
     if (!hle_ge_on) return;
     st_flips++;
+    if (hle_diag_metrics_on) hle_diag_metrics_flip();
     if (ws_n) {                                            /* the frame's texture working set */
         ws_tot_bytes += ws_bytes;
         ws_tot_n += ws_n;
@@ -2141,6 +2188,7 @@ void hle_ge_flip(uint32_t raster)
     sceGuDrawBufferList(GU_PSM_5650, (void *)fb_off[draw_buf], FB_STRIDE);
     overlay();
     fps_draw();
+    mark_draw(draw_buf);
     if (!ser_frame && !first_present && opt_ndump == 0 && af_use()) {   /* async flip - no GE wait */
         uint32_t used = (uint32_t)sceGuCheckList();
         if (used > st_list_max) st_list_max = used;
@@ -2180,7 +2228,7 @@ void hle_ge_flip(uint32_t raster)
             dump_frame(p_off(), "ge_frame", st_flips);             /* the game picture */
             dump_frame(fb_off[draw_buf], "ge_disp", st_flips);     /* what the screen shows (+ the log text) */
         }
-    present(draw_buf);
+    present(draw_buf, HDM_GAME);
     SceUInt fdt = sceKernelGetSystemTimeLow() - f0;
     flip_us += fdt;
     if (fdt > flip_us_max) flip_us_max = fdt;
@@ -2216,6 +2264,7 @@ int hle_ge_movie_begin(void)
     if (!hle_ge_on || scr == SCR_FINAL) return 0;
     af_settle();
     if (frame_open) { list_sync(); frame_open = 0; }
+    if (hle_diag_metrics_on) hle_diag_metrics_exclude(HDM_MOVIE, 1);
     return 1;
 }
 
@@ -2251,17 +2300,23 @@ void hle_ge_movie_frame(const void *pic, int rgba8888, uint32_t dump)
         sceGuTexFlush();
         sceGuDrawArray(GU_SPRITES, GU_TEXTURE_16BIT | GU_VERTEX_16BIT | GU_TRANSFORM_2D, n, NULL, v);
     }
+    mark_draw(b);
     list_sync();                                           /* the GE has read the picture before the next decode */
     if (dump) dump_frame(fb_off[b], "movie_disp", dump);   /* ps2rc.cfg movie_dump=... (PPSSPP checks only) */
-    present(b);
+    present(b, HDM_MOVIE);
     st_movie_frames++;
 }
 
-void hle_ge_movie_end(void) { hle_ge_movie_frame(NULL, 0, 0); }   /* black until the guest's first frame */
+void hle_ge_movie_end(void)
+{
+    hle_ge_movie_frame(NULL, 0, 0);                         /* black until the guest's first frame */
+    if (hle_diag_metrics_on) hle_diag_metrics_exclude(HDM_MOVIE, 0);
+}
 
 /* ------------------------------------------------------------------ init / report */
 static void read_cfg(void)
 {
+    hle_diag_metrics_init();                              /* before any asynchronous presenter can emit an event */
     for (int ci = 0; ci < hle_cfg_count(); ci++) {    /* the shared table (hle_cfg.c), whole file */
         {
             const char *k = hle_cfg_key(ci), *v = hle_cfg_val(ci);
@@ -2326,10 +2381,16 @@ int hle_ge_init(void)
         SceUID th = af_go >= 0 && af_done >= 0 ? sceKernelCreateThread("bd_present", af_thread, 0x1E, 0x1000, 0, NULL) : -1;
         if (th < 0 || sceKernelStartThread(th, 0, NULL) < 0) {
             LOG("GE async flip: presenter NOT started (%08x) - flips wait for the GE as before\n", (unsigned)th);
+            if (th >= 0) sceKernelDeleteThread(th);
+            if (af_go >= 0) sceKernelDeleteSema(af_go);
+            if (af_done >= 0) sceKernelDeleteSema(af_done);
+            af_done = -1;
             af_go = -1;
-        } else
+        } else {
+            af_tid = th;
             LOG("GE async flip: presenter thread on (priority 0x1E); x_aflip (default 1, A/B key) decides "
                 "per flip\n");
+        }
     }
     w3dme_dpol = opt_p32 ? 0 : opt_dither;                 /* p32 itself follows at the first frame */
     LOG("render: dither ge_dither=%d (%s) ge_dither_mx=%d (%s) ge_p32=%d (picture %s)\n", opt_dither,
@@ -2463,11 +2524,15 @@ void hle_ge_report(void)
    open whenever an exit comes in the middle of a frame - HOME, crash) is finished and waited for, the queue is reset
    if the GE does not get idle within 0.5 s (sceGeBreak 1), and sceGuTerm takes sceGuInit's GE callbacks (signal /
    finish handlers in EBOOT code) out of the GE driver. Returns a bit set for the exit log: 1 = a frame list was open,
-   2 = the GE was idle in time, 4 = the queue had to be reset, 8 = the GE was never on. */
+   2 = the GE was idle in time, 4 = the queue had to be reset, 8 = the GE was never on,
+   16 = presenter/lock teardown failed (do not chain-load another EBOOT). No forced thread termination. */
 int hle_ge_shutdown(void)
 {
     if (!hle_ge_on) return 8;
+    af_quit = 1;
+    if (af_go >= 0) sceKernelSignalSema(af_go, 1);           /* wake an idle presenter; an existing token is enough */
     int r = 0, locked = ge_lock(200000);
+    if (ge_sema >= 0 && !locked) return 16;
     if (frame_open) {
         r |= 1;
         sceGuFinish();                                     /* closes the list; the GE runs it to the end */
@@ -2478,6 +2543,18 @@ int hle_ge_shutdown(void)
         sceKernelDelayThread(5000);
     }
     if (!(r & 2)) { sceGeBreak(1, NULL); r |= 4; }
+    ge_unlock(locked);                                    /* an in-flight presenter may still need present's lock */
+    if (af_tid >= 0) {
+        SceUInt timeout = 2000000;
+        if (sceKernelWaitThreadEnd(af_tid, &timeout) < 0) return r | 16;
+        if (sceKernelDeleteThread(af_tid) < 0) return r | 16;
+        af_tid = -1;
+    }
+    if (af_go >= 0) { sceKernelDeleteSema(af_go); af_go = -1; }
+    if (af_done >= 0) { sceKernelDeleteSema(af_done); af_done = -1; }
+    af_pending = 0;
+    locked = ge_lock(200000);
+    if (ge_sema >= 0 && !locked) return r | 16;
     sceGuTerm();
     hle_ge_on = 0;
     ge_unlock(locked);

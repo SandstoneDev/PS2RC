@@ -37,7 +37,26 @@ while [ $# -gt 0 ]; do
   esac
   shift
 done
-eval "$(python3 "$SRC/ps2rc/pack.py" shell ${PACK:+"$PACK"} --posix)"
+PACK_SETTINGS=$(python3 "$SRC/ps2rc/pack.py" shell ${PACK:+"$PACK"} --posix)
+eval "$PACK_SETTINGS"
+# A pack may declare [build] release_policy = "physical-psp" (refuse to start in an emulator); ours do not.
+AUDIENCE_POLICY=${PACK_RELEASE_POLICY-}
+if [ "$TARGET" = host ]; then
+  AUDIENCE=general-psp
+  AUDIENCE_POLICY=""
+  GUARD_ASSETS=""                   # PSP policy/artwork never restrict native host work.
+fi
+AUDIENCE=$(PYTHONPATH="$SRC${PYTHONPATH:+:$PYTHONPATH}" python3 -c 'import sys; from ps2rc.convert.audience import resolve_audience; print(resolve_audience(sys.argv[1] or None, sys.argv[2] or None))' "${AUDIENCE-}" "$AUDIENCE_POLICY")
+case "$AUDIENCE" in
+  general-psp) AUDIENCE_DEF=-DHLE_AUDIENCE_GENERAL_PSP ;;
+  private-qa) AUDIENCE_DEF=-DHLE_AUDIENCE_PRIVATE_QA ;;
+  physical-psp) AUDIENCE_DEF=-DHLE_AUDIENCE_PHYSICAL_PSP ;;
+esac
+# Host builds have no PSP artwork requirement.
+if [ "$TARGET" = psp ] && [ "$AUDIENCE" = physical-psp ]; then
+  GUARD_ASSETS=${GUARD_ASSETS:-$SRC/assets/physical_guard_assets.h}
+  [ -f "$GUARD_ASSETS" ] || { echo "physical PSP release assets missing: $GUARD_ASSETS" >&2; exit 2; }
+fi
 TRANS=${TRANS:-$PACK_TRANS}
 ALIAS=${ALIAS:-${PACK_ALIAS:-call}}
 LAYOUT=${LAYOUT:-$PACK_LAYOUT}
@@ -70,19 +89,20 @@ CALLFLUSH=""; for cf in $PACK_CALLFLUSH; do CALLFLUSH="$CALLFLUSH --callflush $c
 python3 "$SRC/ps2rc/pipeline/prepare_gen.py" "$TRANS" "$PACK_HOOKS" "$B/gen_prep" ${PACK_PATCH_DIR:+"$PACK_PATCH_DIR"} \
     ${PACK_TRAPSET:+--trapset "$PACK_TRAPSET"} ${PACK_TEXTPATCH:+--textpatch "$PACK_TEXTPATCH"} --fix-mfc0 \
     $CALLFLUSH --zones "${ZONES:-$PACK_ZONES}" ${Y_NATIVE:+--native "$Y_NATIVE"} ${PACK_SITES:+--sites "$PACK_SITES"} \
+    ${PACK_GUEST_OPT:+--guest-opt "$PACK_GUEST_OPT"} \
     | tee "$B/prepare.log"
 #    the code layout's cold list (compiler hints only; gen/ is rewritten only where the text changes)
 python3 "$SRC/ps2rc/pipeline/layout_apply.py" "$B/gen_prep" "$B/gen" ${LAYOUT:+--cold "$LAYOUT/cold.txt"} \
     | tee -a "$B/prepare.log"
 # 2. HLE runtime: the core, the platform layer, the pack's modules (a dir's host/ or psp/ subdir for this target only)
 HLE_BUILD=${HLE_BUILD:-21}
-HLE_DEFS="-DHLE_BUILD_NUM=$HLE_BUILD"
+HLE_DEFS="-DHLE_BUILD_NUM=$HLE_BUILD $AUDIENCE_DEF"
 [ -n "$Y_NATIVE" ] && HLE_DEFS="$HLE_DEFS -DHLE_YNATIVE"          # the pack's native fast paths are compiled in
 for d in $PACK_DEFINES; do HLE_DEFS="$HLE_DEFS -D$d"; done       # pack [build] defines
 # the credit splash before the boot (hle/psp/hle_splash.c, PSP only): SPLASH=1 compiles it in (-DHLE_SPLASH),
-#   SPLASH=0 = no splash code; default 1 for the default build dir, 0 for every BDIR build; SPLASH=test = the
+#   SPLASH=0 = no splash code (the default); SPLASH=test = the
 #   automatic-press check variant (emulator checks only, never a package)
-if [ -z "${SPLASH+x}" ]; then if [ -z "$BDIR" ]; then SPLASH=1; else SPLASH=0; fi; fi
+SPLASH=${SPLASH:-0}
 if [ "$TARGET" = psp ]; then
   case "$SPLASH" in
     1) HLE_DEFS="$HLE_DEFS -DHLE_SPLASH" ;;
@@ -102,6 +122,13 @@ cp -pu "$SRC/runtime/r5900_rt.c" "$B/hle/"
 cp -pu "$PACK_HOOKS" "$B/hle/hooks.def"                 # the pack's hook list (hle_traces.c includes it)
 if [ "$TARGET" = psp ]; then
   copy_dir "$SRC/hle/psp"
+  if [ "$AUDIENCE" = physical-psp ]; then
+    GUARD_ASSETS=${GUARD_ASSETS:-$SRC/assets/physical_guard_assets.h}
+    [ -f "$GUARD_ASSETS" ] || { echo "physical PSP release assets missing: $GUARD_ASSETS" >&2; exit 2; }
+    cp -p "$GUARD_ASSETS" "$B/hle/hle_environment_assets.h"
+  else
+    rm -f "$B/hle/hle_environment_assets.h"
+  fi
   # the in-game settings menu = Dear ImGui + lib/psp_imgui (C++, partial-linked with --gc-sections into one
   #   object by Makefile.psp) + hle/psp/hle_menu.cpp; MENU=0 leaves all of it out (the pad / flip hooks are weak)
   rm -f "$B"/hle/*.cpp "$B"/hle/imgui*.h "$B"/hle/imstb*.h "$B"/hle/pimgui*.h "$B"/hle/psp_imgui.h
@@ -166,6 +193,8 @@ YH="$Y_HDR"; [ "$TARGET" = host ] && YH=$(echo "$Y_HDR" | tr ',' '\n' | grep -v 
 python3 "$SRC/ps2rc/pipeline/patch_rt_header.py" "$SRC/runtime/r5900_rt.h" "$B/hle/rt/r5900_rt.h" --mode $MODE \
     --alias "$ALIAS" $MASKBASE ${YH:+--y "$YH"}
 cd "$B"
+python3 "$SRC/ps2rc/convert/audience.py" "$B" "$AUDIENCE" ${GUARD_ASSETS:+--assets "$GUARD_ASSETS"}
+echo "audience: $AUDIENCE (not the pack source profile)"
 if [ "$TARGET" = host ]; then
   GEN_OPT="-O1"
   [ -n "$MASKBASE" ] && GEN_OPT="$GEN_OPT -DRMB_CHECK"
@@ -206,6 +235,8 @@ make -f "$SRC/mk/Makefile.psp" HLE_DEFS="$HLE_DEFS" HLE_BUILD="$HLE_BUILD" PSP_T
     HLE_EXTRA="$HLE_EXTRA" LAYOUT_ORDER="$LAYOUT_ORDER" 2>&1 | tee make.log | grep -E "error|warning|stubs out of order" | head -40 || true
 if grep -q "stubs out of order" make.log; then echo "BUILD ERROR: stubs out of order"; exit 1; fi
 test -f EBOOT.PBP
+# Inspect actual final DATA.PSP before copying: artwork cannot satisfy the marker.
+python3 "$SRC/ps2rc/convert/audience.py" "$B" "$AUDIENCE" --verify-pbp "$B/EBOOT.PBP"
 psp-size -t obj/gen/*.o | tail -1 | awk '{print "generated code: text", $1, "data", $2, "bss", $3}'
 psp-size -t obj/hle/*.o | tail -1 | awk '{print "HLE runtime: text", $1, "data", $2, "bss", $3}'
 psp-size ps2rc.elf

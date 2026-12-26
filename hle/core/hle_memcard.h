@@ -30,7 +30,7 @@ int hle_plat_mc_config(char *root, size_t n);
 void hle_plat_mc_now(HleMcTime *t);
 /* directory operations, paths absolute (root + PS2 path); 0 = ok, < 0 = error */
 int hle_plat_mc_list(const char *dir, HleMcListFn fn, void *ctx);
-int hle_plat_mc_exists(const char *path);                 /* 1 file, 2 directory, 0 none */
+int hle_plat_mc_exists(const char *path);                 /* 1 file, 2 directory, 0 none, <0 IO */
 int hle_plat_mc_mkdir(const char *path);
 int hle_plat_mc_rmdir(const char *path);
 int hle_plat_mc_remove(const char *path);
@@ -41,11 +41,29 @@ int hle_plat_mc_rename(const char *from, const char *to); /* the target must not
 int64_t hle_plat_mc_read(const char *path, uint32_t off, void *dst, uint32_t n);
 int64_t hle_plat_mc_write(const char *path, uint32_t off, const void *src, uint32_t n, int create);
 void hle_plat_mc_release(void);
+/* Optional checked extension. Core falls back to release() on older backends. */
+int hle_plat_mc_release_checked(void) __attribute__((weak));
 /* host after a write: sets the file's modification time (keeps a later listing deterministic); PSP: no-op */
 void hle_plat_mc_set_mtime(const char *path, const HleMcTime *t);
 
 /* ------------------------------------------------------------------ core */
 extern int hle_mc_inserted;               /* 1 once the card was found / created at sceMcInit (log + tests) */
+typedef struct {
+    char path[512];                       /* raw relative PS2 bytes, root = empty */
+    uint32_t size, order, dir_slots, deleted_slots;
+    uint16_t mode;
+    int is_dir;
+    HleMcTime mtime, ctime;
+} HleMcEntryInfo;
+int hle_mc_prepare(void);                 /* 1 inserted, 0 disabled, <0 IO */
+const char *hle_mc_root(void);
+int hle_mc_is_formatted(void);
+int hle_mc_visit_committed(int (*visit)(void *, const HleMcEntryInfo *), void *ctx);
+/* lookup: >0 found (apply), 0 no override, <0 IO/validation error. Own provider until prepare completes. */
+void hle_mc_set_metadata_lookup(int (*lookup)(void *, const char *, HleMcEntryInfo *), void *ctx);
+/* Privileged controller registration/reset after verified restoration. Guest Init cannot reset a fault. */
+void hle_mc_set_checkpoint(int (*checkpoint)(void *), void *ctx);
+int hle_mc_checkpoint_failed(void);
 #ifndef HLE_PSP
 extern const char *hle_mc_host_dir;       /* host harness --memcard DIR (hle_host.c) */
 #endif

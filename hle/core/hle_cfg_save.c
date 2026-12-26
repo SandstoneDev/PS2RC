@@ -82,6 +82,8 @@ int hle_cfg_rewrite(const char *in, int n, HleCfgEdit *e, int ne, int insert, ch
         nl = li + 1;
     }
     (void)nl;
+    /* an active line is changed in place, never doubled after a commented one: the reader lets the last line win */
+    for (int i = 0; i < ne; i++) if (last[i] >= 0) after[i] = -1;
     Out w = {out, 0, cap, 0};
     int pending_tail = 0;                          /* edits inserted at the end */
     for (int i = 0; i < ne; i++) {

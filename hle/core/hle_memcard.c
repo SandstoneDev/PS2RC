@@ -81,6 +81,8 @@ enum { MCF_GET_INFO = 1, MCF_OPEN, MCF_CLOSE, MCF_SEEK, MCF_READ, MCF_WRITE, MCF
 #define MC_HIDDEN_TAG "_ps2rc"
 #define MC_TMP_SUFFIX "._ps2rc_tmp"
 #define MC_NEW_SUFFIX "._ps2rc_new"
+#define MC_COPY_SUFFIX "._ps2rc_copy"   /* durable decision to copy a completed tmp without rename support */
+#define MC_COPYNEW_SUFFIX "._ps2rc_copynew"
 #define MC_UNFORMATTED_MARK "_ps2rc_unformatted"
 
 /* ------------------------------------------------------------------ the card index (RAM) */
@@ -97,6 +99,13 @@ typedef struct {
 } McNode;
 
 static McNode nodes[MC_MAX_NODES];
+/* Durable view: opens/writes change nodes, never this index until publication. */
+static McNode committed[MC_MAX_NODES];
+static int (*metadata_lookup)(void *, const char *, HleMcEntryInfo *);
+static void *metadata_ctx;
+static int (*checkpoint_fn)(void *);
+static void *checkpoint_ctx;
+static int checkpoint_fault, configure_error;
 static int n_nodes;                      /* high-water mark of used slots */
 static uint32_t next_order;
 static int mc_state;                     /* 0 = not configured yet, 1 = no card, 2 = card inserted */
@@ -108,7 +117,7 @@ static int mc_cwd;                       /* current directory (sceMcChdir), port
 static int mc_cmd, mc_result;            /* registered command and its result (sceMcSync) */
 
 typedef struct {
-    int used, node, rd, wr, dir, staged;
+    int used, node, rd, wr, dir, staged, write_error;
     uint32_t pos;
     uint64_t bytes;                      /* read / written through this handle (log) */
     unsigned calls;
@@ -121,6 +130,76 @@ static uint32_t gd_last_order;
 static char gd_pattern[64];
 
 static uint8_t copybuf[16384];
+
+static int release_checked(void)
+{
+    if (hle_plat_mc_release_checked) return hle_plat_mc_release_checked();
+    hle_plat_mc_release();
+    return 0;
+}
+void hle_mc_set_checkpoint(int (*fn)(void *), void *ctx)
+{ checkpoint_fn = fn; checkpoint_ctx = ctx; checkpoint_fault = 0; }
+int hle_mc_checkpoint_failed(void) { return checkpoint_fault; }
+void hle_mc_set_metadata_lookup(int (*fn)(void *,const char *,HleMcEntryInfo *),void *ctx)
+{ metadata_lookup = fn; metadata_ctx = ctx; }
+const char *hle_mc_root(void) { return mc_root; }
+int hle_mc_is_formatted(void) { return mc_state == 2 && mc_formatted; }
+
+static int checkpoint(void)
+{
+    if (checkpoint_fault) return MC_DENIED;
+    if (checkpoint_fn && checkpoint_fn(checkpoint_ctx) < 0) {
+        checkpoint_fault = 1;
+        LOG("memcard: full checkpoint failed; card mutations disabled until verified restoration\n");
+        return MC_DENIED;
+    }
+    return MC_OK;
+}
+static void committed_add(int node)
+{
+    int p = nodes[node].parent;
+    if (!committed[node].used && p >= 0) {
+        if (committed[p].dslots) committed[p].dslots--;
+        else committed[p].len++;
+    }
+    committed[node] = nodes[node];
+    if (p >= 0) committed[p].mtime = nodes[node].mtime;
+}
+
+static int relative_path(const McNode *index,int node,char *out,size_t n)
+{
+    const char *parts[MC_MAX_NODES];
+    int count=0;
+    for (int i=node;i>0;i=index[i].parent) {
+        if (i>=MC_MAX_NODES || !index[i].used || count>=MC_MAX_NODES) return -1;
+        parts[count++]=index[i].name;
+    }
+    size_t len=0; out[0]=0;
+    while(count) {
+        const char *s=parts[--count]; size_t bytes=strlen(s);
+        if (len+bytes+(count?1u:0u)>=n) return -1;
+        memcpy(out+len,s,bytes);len+=bytes;if(count)out[len++]='/';out[len]=0;
+    }
+    return 0;
+}
+static int entry_info(const McNode *index,int node,HleMcEntryInfo *info)
+{
+    const McNode *nd=&index[node]; memset(info,0,sizeof *info);
+    if(relative_path(index,node,info->path,sizeof info->path)<0)return -1;
+    info->size=nd->size;info->order=nd->order;info->dir_slots=nd->len;info->deleted_slots=nd->dslots;
+    info->mode=nd->mode;info->is_dir=nd->is_dir;info->mtime=nd->mtime;info->ctime=nd->ctime;
+    return 0;
+}
+int hle_mc_visit_committed(int (*visit)(void *,const HleMcEntryInfo *),void *ctx)
+{
+    if(mc_state!=2 || !visit || checkpoint_fault)return -1;
+    for(int i=0;i<n_nodes;i++)if(committed[i].used) {
+        HleMcEntryInfo info;
+        if(entry_info(committed,i,&info)<0)return -1;
+        int e=visit(ctx,&info);if(e<0)return e;
+    }
+    return 0;
+}
 
 /* ------------------------------------------------------------------ helpers */
 static int card_present(int port) { return mc_state == 2 && port == 0; }
@@ -193,6 +272,37 @@ static void host_path(int node, const char *suffix, char *out, size_t n)
     if (suffix && k < n) snprintf(out + k, n - k, "%s", suffix);
 }
 
+static void renamed_path(int node,const char *name,char *out,size_t n)
+{
+    host_path(nodes[node].parent,NULL,out,n);
+    size_t len=strlen(out);
+    if(len<n)snprintf(out+len,n-len,"%s%s",len && out[len-1]=='/'?"":"/",name);
+}
+
+/* A logical writer can still own an unpublished tmp. Move it with the committed filename; roll back that move
+   if the committed rename fails, before exposing the new indexed name. Directory renames move their tree. */
+static int rename_on_stick(int node,const char *name)
+{
+    char from[1024],to[1024],tmp_from[1024],tmp_to[1024];
+    host_path(node,NULL,from,sizeof from);renamed_path(node,name,to,sizeof to);
+    if(release_checked()<0)return -1;
+    int staged=0;
+    for(int i=0;i<MC_MAX_FD;i++)if(fh[i].used && fh[i].node==node && fh[i].staged)staged=1;
+    if(staged && !nodes[node].is_dir) {
+        host_path(node,MC_TMP_SUFFIX,tmp_from,sizeof tmp_from);
+        snprintf(tmp_to,sizeof tmp_to,"%s%s",to,MC_TMP_SUFFIX);
+        int e=hle_plat_mc_rename(tmp_from,tmp_to);
+        if(e<0)return e;
+    }
+    int present=hle_plat_mc_exists(from);
+    int e=present<0 ? present : present ? hle_plat_mc_rename(from,to) : committed[node].used ? -1 : 0;
+    if(e<0 && staged && !nodes[node].is_dir && hle_plat_mc_rename(tmp_to,tmp_from)<0) {
+        if(checkpoint_fn)checkpoint_fault=1;
+        LOG("memcard: rename rollback failed; retained staging file %s\n",tmp_to);
+    }
+    return e;
+}
+
 /* PS2 path of a node, for the log */
 static const char *ps2_path(int node)
 {
@@ -262,12 +372,12 @@ static void now(HleMcTime *t) { hle_plat_mc_now(t); }
 #define LIST_MAX 128
 typedef struct { char name[64]; int is_dir; uint32_t size; HleMcTime mt, ct; } ListEnt;
 static ListEnt lst[LIST_MAX];
-static int n_lst;
+static int n_lst, list_error;
 
 static void list_cb(void *ctx, const char *name, int is_dir, uint32_t size, const HleMcTime *mt, const HleMcTime *ct)
 {
     (void)ctx;
-    if (n_lst >= LIST_MAX || strlen(name) >= sizeof lst[0].name) return;
+    if (n_lst >= LIST_MAX || strlen(name) >= sizeof lst[0].name) { list_error=1; return; }
     ListEnt *e = &lst[n_lst++];
     snprintf(e->name, sizeof e->name, "%s", name);
     e->is_dir = is_dir;
@@ -282,33 +392,66 @@ static int ends_with(const char *s, const char *suf)
     return a >= b && !strcmp(s + a - b, suf);
 }
 
-static void index_dir(int dir, const char *hdir, int depth)
+static int copy_file(const char *from,const char *to,uint32_t size);
+
+static int index_dir(int dir, const char *hdir, int depth)
 {
     n_lst = 0;
-    if (hle_plat_mc_list(hdir, list_cb, NULL) < 0) { LOG("memcard: cannot list %s\n", hdir); return; }
+    list_error = 0;
+    if (hle_plat_mc_list(hdir, list_cb, NULL) < 0) { LOG("memcard: cannot list %s\n", hdir); return -1; }
+    if(list_error)return -1;
     /* crash recovery: "<x>._ps2rc_new" is a complete file whose final rename did not happen, "<x>._ps2rc_tmp" an
        incomplete one */
     int recovered = 0;
+    /* A rename-less filesystem retains the checked complete source and this empty decision marker until the
+       copy is closed successfully. Process markers BEFORE discarding incomplete tmp files. */
+    for(int i=0;i<n_lst;i++) {
+        int use_new=ends_with(lst[i].name,MC_COPYNEW_SUFFIX);
+        if(lst[i].is_dir || (!use_new && !ends_with(lst[i].name,MC_COPY_SUFFIX)))continue;
+        const char *suffix=use_new?MC_COPYNEW_SUFFIX:MC_COPY_SUFFIX;
+        char marker[1024],source[1024],target[1024];
+        snprintf(marker,sizeof marker,"%s%s",hdir,lst[i].name);
+        snprintf(target,sizeof target,"%s%.*s",hdir,(int)(strlen(lst[i].name)-strlen(suffix)),lst[i].name);
+        snprintf(source,sizeof source,"%s%s",target,use_new?MC_NEW_SUFFIX:MC_TMP_SUFFIX);
+        uint32_t size=0; int found=0;
+        const char *base=source+strlen(hdir);
+        for(int j=0;j<n_lst;j++)if(!strcmp(lst[j].name,base) && !lst[j].is_dir){size=lst[j].size;found=1;break;}
+        if(!found || copy_file(source,target,size)<0)return -1;
+        /* Retain the decision until source removal succeeds, or keep source when marker removal fails. */
+        if(hle_plat_mc_remove(marker)<0)return -1;
+        if(hle_plat_mc_remove(source)<0)return -1;
+        recovered++;
+    }
+    if(recovered) {
+        n_lst=0;
+        if(hle_plat_mc_list(hdir,list_cb,NULL)<0 || list_error)return -1;
+    }
     for (int i = 0; i < n_lst; i++) {
-        char from[400], to[400];
+        char from[1024], to[1024];
         if (lst[i].is_dir) continue;
         if (ends_with(lst[i].name, MC_TMP_SUFFIX)) {
             snprintf(from, sizeof from, "%s%s", hdir, lst[i].name);
-            hle_plat_mc_remove(from);
+            if (hle_plat_mc_remove(from) < 0) return -1;
             LOG("memcard: removed an incomplete write %s\n", from);
             recovered++;
         } else if (ends_with(lst[i].name, MC_NEW_SUFFIX)) {
             snprintf(from, sizeof from, "%s%s", hdir, lst[i].name);
             snprintf(to, sizeof to, "%s%.*s", hdir, (int)(strlen(lst[i].name) - strlen(MC_NEW_SUFFIX)), lst[i].name);
-            if (hle_plat_mc_exists(to)) hle_plat_mc_remove(to);
-            int r = hle_plat_mc_rename(from, to);
+            int present = hle_plat_mc_exists(to);
+            if (present < 0) return -1;
+            /* Copy while keeping complete _new recoverable; never remove the last valid source first. */
+            int r;
+            if(present) r=copy_file(from,to,lst[i].size);
+            else { r=hle_plat_mc_rename(from,to); if(r<0)r=copy_file(from,to,lst[i].size); }
+            if (r < 0) return -1;
+            if(hle_plat_mc_exists(from)>0 && hle_plat_mc_remove(from)<0)return -1;
             LOG("memcard: completed an interrupted save %s -> %s (%d)\n", from, to, r);
             recovered++;
         }
     }
     if (recovered) {                                       /* list again: names / sizes changed */
         n_lst = 0;
-        if (hle_plat_mc_list(hdir, list_cb, NULL) < 0) return;
+        if (hle_plat_mc_list(hdir, list_cb, NULL) < 0 || list_error) return -1;
     }
     /* deterministic order: by name */
     for (int i = 1; i < n_lst; i++)
@@ -324,7 +467,7 @@ static void index_dir(int dir, const char *hdir, int depth)
         if (has_hidden_tag(e->name) || e->name[0] == '.') continue;
         if (strlen(e->name) > 31) { LOG("memcard: skipped %s%s (name longer than 31 characters)\n", hdir, e->name); continue; }
         int k = node_alloc();
-        if (k < 0) { LOG("memcard: index full (%d entries), %s%s skipped\n", MC_MAX_NODES, hdir, e->name); break; }
+        if (k < 0) { LOG("memcard: index full (%d entries), cannot index %s%s\n", MC_MAX_NODES, hdir, e->name); return -1; }
         McNode *nd = &nodes[k];
         snprintf(nd->name, sizeof nd->name, "%s", e->name);
         nd->used = 1;
@@ -339,14 +482,18 @@ static void index_dir(int dir, const char *hdir, int depth)
         count++;
     }
     nodes[dir].len = 2 + (uint32_t)count;
-    if (depth >= 8) return;
+    if (depth >= 16) {
+        for(int i=first;i<n_nodes;i++)if(nodes[i].used && nodes[i].parent==dir && nodes[i].is_dir)return -1;
+        return 0;
+    }
     int last = n_nodes;
     for (int k = first; k < last; k++) {
         if (!nodes[k].used || nodes[k].parent != dir || !nodes[k].is_dir) continue;
-        char sub[400];
+        char sub[1024];
         host_path(k, "/", sub, sizeof sub);
-        index_dir(k, sub, depth + 1);
+        if (index_dir(k, sub, depth + 1) < 0) return -1;
     }
+    return 0;
 }
 
 static void mc_configure(void)
@@ -363,13 +510,17 @@ static void mc_configure(void)
     char d[320];
     snprintf(d, sizeof d, "%s", mc_root);
     d[strlen(d) - 1] = 0;
-    if (hle_plat_mc_exists(d) != 2) {
+    int present = hle_plat_mc_exists(d);
+    if (present < 0) { configure_error = present; return; }
+    if (present != 2) {
         char parent[320];
         snprintf(parent, sizeof parent, "%s", d);
         char *sl = strrchr(parent, '/');
-        if (sl && sl != parent) { *sl = 0; if (hle_plat_mc_exists(parent) != 2) hle_plat_mc_mkdir(parent); }
+        if (sl && sl != parent) { *sl = 0; int p=hle_plat_mc_exists(parent);
+            if (p < 0 || (p != 2 && hle_plat_mc_mkdir(parent) < 0)) { configure_error=-1; return; } }
         if (hle_plat_mc_mkdir(d) < 0 || hle_plat_mc_exists(d) != 2) {
             LOG("memcard: cannot create the card folder %s - slot 1 stays empty\n", d);
+            configure_error = -1;
             return;
         }
         LOG("memcard: new card folder %s (a formatted, empty 8 MB card)\n", d);
@@ -385,7 +536,21 @@ static void mc_configure(void)
     n_nodes = 1;
     mc_formatted = 1;
     mc_cwd = 0;
-    index_dir(0, mc_root, 1);
+    if (index_dir(0, mc_root, 1) < 0) { configure_error=-1; return; }
+    if (metadata_lookup) for (int i=0;i<n_nodes;i++) if(nodes[i].used) {
+        HleMcEntryInfo info;
+        if(entry_info(nodes,i,&info)<0) {configure_error=-1;return;}
+        int result=metadata_lookup(metadata_ctx,info.path,&info);
+        if(result<0) {configure_error=result;return;}
+        if(result>0) {
+            McNode *nd=&nodes[i];
+            if(info.is_dir!=nd->is_dir || info.size!=nd->size) {configure_error=-1;return;}
+            nd->mode=info.mode;nd->mtime=info.mtime;nd->ctime=info.ctime;
+            nd->order=info.order;nd->len=info.dir_slots;nd->dslots=info.deleted_slots;
+            if(nd->order>next_order)next_order=nd->order;
+        }
+    }
+    memcpy(committed,nodes,sizeof nodes);
     mc_state = 2;
     hle_mc_inserted = 1;
     int nf = 0, nd = 0;
@@ -397,6 +562,8 @@ static void mc_configure(void)
             LOG("memcard:   %s%s (%d entries)\n", ps2_path(i), nodes[i].is_dir ? "/" : "",
                 nodes[i].is_dir ? child_count(i) : 0);
 }
+
+int hle_mc_prepare(void) { mc_configure(); return configure_error < 0 ? configure_error : mc_state == 2; }
 
 /* ------------------------------------------------------------------ command registration (libmc) */
 /* returns 1 when the command may run; else sets v0 to the libmc refusal (pending command number) */
@@ -426,23 +593,23 @@ static void close_handles_of(int node)
 /* copies a whole file through the platform layer (one cached fd: open/close per chunk - rare paths) */
 static int copy_file(const char *from, const char *to, uint32_t size)
 {
-    if (!size) return hle_plat_mc_write(to, 0, NULL, 0, 1) < 0 ? -1 : 0;
+    if (!size) { if(hle_plat_mc_write(to,0,NULL,0,1)<0)return -1; return release_checked(); }
     for (uint32_t off = 0; off < size;) {
         uint32_t n = size - off < sizeof copybuf ? size - off : (uint32_t)sizeof copybuf;
         if (hle_plat_mc_read(from, off, copybuf, n) != (int64_t)n) return -1;
         if (hle_plat_mc_write(to, off, copybuf, n, off == 0) != (int64_t)n) return -1;
         off += n;
     }
-    hle_plat_mc_release();
-    return 0;
+    return release_checked();
 }
 
 static int stage_begin(int node, int copy)
 {
-    char tmp[400], orig[400];
+    char tmp[1024], orig[1024];
     host_path(node, MC_TMP_SUFFIX, tmp, sizeof tmp);
-    hle_plat_mc_release();
-    if (hle_plat_mc_exists(tmp)) hle_plat_mc_remove(tmp);
+    if(release_checked()<0)return -1;
+    int present=hle_plat_mc_exists(tmp);
+    if(present<0 || (present && hle_plat_mc_remove(tmp)<0))return -1;
     if (!copy || !nodes[node].size) return hle_plat_mc_write(tmp, 0, NULL, 0, 1) < 0 ? -1 : 0;
     host_path(node, NULL, orig, sizeof orig);
     return copy_file(orig, tmp, nodes[node].size);         /* rare: O_RDWR / O_WRONLY on an existing file */
@@ -450,25 +617,33 @@ static int stage_begin(int node, int copy)
 
 static int stage_commit(int node)
 {
-    char tmp[400], fin[400], orig[400];
+    char tmp[1024], fin[1024], orig[1024];
     host_path(node, MC_TMP_SUFFIX, tmp, sizeof tmp);
     host_path(node, MC_NEW_SUFFIX, fin, sizeof fin);
     host_path(node, NULL, orig, sizeof orig);
-    hle_plat_mc_release();                                 /* close: the FAT entry gets its size now */
-    if (hle_plat_mc_exists(fin)) hle_plat_mc_remove(fin);
+    if(release_checked()<0)return -1;                     /* no publication after failed close */
+    int exists=hle_plat_mc_exists(fin);
+    if(exists<0 || (exists && hle_plat_mc_remove(fin)<0))return -1;
     int e = hle_plat_mc_rename(tmp, fin);
     if (e >= 0) {
-        if (hle_plat_mc_exists(orig)) hle_plat_mc_remove(orig);
+        exists=hle_plat_mc_exists(orig);
+        if(exists<0 || (exists && hle_plat_mc_remove(orig)<0))return -1;
         e = hle_plat_mc_rename(fin, orig);
         if (e < 0) LOG("memcard: rename %s -> %s failed (%08x)\n", fin, orig, (unsigned)e);
     } else {
         LOG("memcard: rename %s -> %s failed (%08x)\n", tmp, fin, (unsigned)e);
     }
     if (e < 0) {                                           /* a file system without rename: copy in place */
-        const char *src = hle_plat_mc_exists(fin) ? fin : tmp;
-        if (hle_plat_mc_exists(orig)) hle_plat_mc_remove(orig);
+        int have_fin=hle_plat_mc_exists(fin);
+        if(have_fin<0)return -1;
+        const char *src = have_fin ? fin : tmp;
+        char marker[1024];
+        host_path(node,have_fin?MC_COPYNEW_SUFFIX:MC_COPY_SUFFIX,marker,sizeof marker);
+        /* Source was fully written AND closed. Record that fact before an in-place copy can touch the original. */
+        if(hle_plat_mc_write(marker,0,NULL,0,1)<0 || release_checked()<0)return -1;
         if (copy_file(src, orig, nodes[node].size) < 0) return -1;
-        hle_plat_mc_remove(src);
+        if(hle_plat_mc_remove(marker)<0)return -1;
+        if(hle_plat_mc_remove(src)<0)return -1;
         LOG("memcard: %s written by copying instead\n", orig);
     }
     hle_plat_mc_set_mtime(orig, &nodes[node].mtime);
@@ -533,6 +708,7 @@ static void mc_open(R5900Ctx *c, int port, const char *name, int flags, int cmd)
                                                                                  : HLE_ADDR(sceMcOpen), c);
     if (!mc_formatted) { mc_end(c, cmd, MC_NOFORMAT, 0); return; }
     if (flags & MC_CREATE) flags |= MCA_WRITE;
+    if (checkpoint_fault && (flags & (MCA_WRITE|MC_CREATE_DIR))) { mc_end(c,cmd,MC_DENIED,0);return; }
     int fd = -1;
     for (int i = 0; i < MC_MAX_FD; i++) if (!fh[i].used) { fd = i; break; }
     if (!name[0]) r = MC_NOENTRY;
@@ -568,6 +744,7 @@ static void mc_open(R5900Ctx *c, int port, const char *name, int flags, int cmd)
                     if (stage_begin(nd, !create) < 0) {
                         LOG("memcard: cannot stage a write of %s\n", ps2_path(nd));
                         fh[fd].used = 0;
+                        if(committed[nd].used)nodes[nd]=committed[nd];
                         r = MC_FULL;
                     } else fh[fd].staged = 1;
                 }
@@ -597,7 +774,7 @@ static void mc_open(R5900Ctx *c, int port, const char *name, int flags, int cmd)
                     nodes[parent].mtime = n->ctime;
                     if (nodes[parent].dslots) nodes[parent].dslots--; else nodes[parent].len++;
                     if (n->is_dir) {
-                        char hp[400];
+                        char hp[1024];
                         host_path(k, NULL, hp, sizeof hp);
                         hle_plat_mc_release();
                         int e = hle_plat_mc_mkdir(hp);
@@ -607,7 +784,7 @@ static void mc_open(R5900Ctx *c, int port, const char *name, int flags, int cmd)
                             nodes[k].used = 0;
                             nodes[parent].dslots++;
                             r = MC_FULL;
-                        }
+                        } else { committed_add(k); r=checkpoint(); }
                     } else {
                         fh[fd] = (McHandle){.used = 1, .node = k, .rd = (flags & MCA_READ) != 0, .wr = 1};
                         if (stage_begin(k, 0) < 0) {
@@ -670,7 +847,18 @@ HLE_SCE(sceMcClose)                                                 /* sceMcClos
     McHandle *h = &fh[fd];
     McNode *n = &nodes[h->node];
     int r = MC_OK;
-    if (h->staged) {
+    if (h->write_error) {
+        release_checked();r=MC_FULL;  /* incomplete writes never become completed _new */
+        if(committed[h->node].used)nodes[h->node]=committed[h->node];
+        else {
+            int parent=n->parent;
+            n->used=0;
+            if(parent>=0)nodes[parent].dslots++;
+        }
+    } else if (checkpoint_fault && h->wr) {
+        release_checked();
+        r=MC_DENIED;                  /* close is permitted; no publication of faulted work */
+    } else if (h->staged) {
         n->mode |= MCA_CLOSED;
         now(&n->mtime);
         if (n->parent >= 0) nodes[n->parent].mtime = n->mtime;
@@ -678,10 +866,16 @@ HLE_SCE(sceMcClose)                                                 /* sceMcClos
         int e = stage_commit(h->node);
         LOG("memcard: saved %s (%u bytes, %u writes) %s, %.0f ms\n", ps2_path(h->node), n->size, h->calls,
             e ? "FAILED" : "ok", (hle_host_seconds() - t0) * 1000.0);
-        if (e) r = MC_FULL;
+        if (e) { r = MC_FULL; if(checkpoint_fn)checkpoint_fault=1; }
+        else { h->staged=0; committed_add(h->node); r=checkpoint(); }
         if (n->size > 65536) ram_dump("save");
     } else if (!h->dir) {
-        hle_plat_mc_release();
+        if(release_checked()<0)r=MC_DENIED;
+        else if(h->wr) {
+            n->mode|=MCA_CLOSED;
+            if(committed[h->node].used)committed[h->node].mode=n->mode;
+            r=checkpoint();
+        }
         if (h->calls) LOG("memcard: loaded %s (%llu of %u bytes, %u reads)\n", ps2_path(h->node),
                           (unsigned long long)h->bytes, n->size, h->calls);
         if (h->bytes == n->size && n->size > 65536) ram_dump("load");
@@ -721,7 +915,7 @@ HLE_SCE(sceMcRead)                                                 /* sceMcRead(
     if (want > avail) want = avail;
     int r = 0;
     if (want) {
-        char hp[400];
+        char hp[1024];
         host_path(h->node, h->staged ? MC_TMP_SUFFIX : NULL, hp, sizeof hp);
         int64_t got = hle_plat_mc_read(hp, h->pos, gptr(buf, want), want);
         if (got < 0) { LOG("memcard: read error on %s\n", ps2_path(h->node)); r = MC_DENIED; h->used = 0; }
@@ -740,19 +934,24 @@ HLE_SCE(sceMcWrite)                                                 /* sceMcWrit
     int size = SARG(2);
     if (mc_state != 2) { mc_end(c, MCF_WRITE, MC_NOCARD, 0); return; }
     hle_trace_call("sceMcWrite", HLE_ADDR(sceMcWrite), c);
-    if (!fd_valid(fd) || !fh[fd].wr || !fh[fd].staged || size < 0) { mc_end(c, MCF_WRITE, MC_DENIED, 0); return; }
+    if (checkpoint_fault || !fd_valid(fd) || !fh[fd].wr || fh[fd].write_error || size < 0) { mc_end(c, MCF_WRITE, MC_DENIED, 0); return; }
     McHandle *h = &fh[fd];
     McNode *n = &nodes[h->node];
+    if(!h->staged) {
+        if(stage_begin(h->node,1)<0) {mc_end(c,MCF_WRITE,MC_FULL,0);return;}
+        h->staged=1;
+    }
+    if((uint32_t)size>UINT32_MAX-h->pos) {mc_end(c,MCF_WRITE,MC_FULL,0);return;}
     uint32_t end = h->pos + (uint32_t)size;
     uint32_t newsize = end > n->size ? end : n->size;
     int r;
     if (clusters_of(newsize) - clusters_of(n->size) > free_clusters()) r = MC_FULL;
     else if (!size) r = 0;
     else {
-        char hp[400];
+        char hp[1024];
         host_path(h->node, MC_TMP_SUFFIX, hp, sizeof hp);
         int64_t w = hle_plat_mc_write(hp, h->pos, gptr(buf, (uint32_t)size), (uint32_t)size, 0);
-        if (w != size) { LOG("memcard: write error on %s (%lld)\n", ps2_path(h->node), (long long)w); r = MC_FULL; }
+        if (w != size) { LOG("memcard: write error on %s (%lld)\n", ps2_path(h->node), (long long)w); r = MC_FULL; h->write_error=1; }
         else { r = size; h->pos = end; n->size = newsize; h->bytes += (uint64_t)size; }
     }
     h->calls++;
@@ -873,44 +1072,88 @@ HLE_SCE(sceMcSetFileInfo)                                    /* sceMcSetFileInfo
     if (!card_present(port)) { mc_end(c, MCF_SETINFO, MC_NOCARD, 0); return; }
     hle_trace_call("sceMcSetFileInfo", HLE_ADDR(sceMcSetFileInfo), c);
     if (!mc_formatted) { mc_end(c, MCF_SETINFO, MC_NOFORMAT, 0); return; }
+    if(checkpoint_fault) {mc_end(c,MCF_SETINFO,MC_DENIED,0);return;}
     const char *name = gstr(ARG(2));
     uint32_t info = ARG(3);
     int nd = resolve(name, NULL, NULL, NULL), r = MC_OK;
     if (nd <= 0) r = MC_NOENTRY;
     else {
         McNode *n = &nodes[nd];
+        McNode previous=*n;
         if (flags & 0x01) { n->ctime.sec = gb(info + 1); n->ctime.min = gb(info + 2); n->ctime.hour = gb(info + 3);
                             n->ctime.day = gb(info + 4); n->ctime.month = gb(info + 5); n->ctime.year = gh(info + 6); }
         if (flags & 0x02) { n->mtime.sec = gb(info + 9); n->mtime.min = gb(info + 10); n->mtime.hour = gb(info + 11);
                             n->mtime.day = gb(info + 12); n->mtime.month = gb(info + 13); n->mtime.year = gh(info + 14); }
         if (flags & 0x04) n->mode = (uint16_t)((n->mode & ~0x180Fu) | (gh(info + 20) & 0x180Fu));
         if (flags & 0x10) {                                   /* new name (sceMcFileInfoName) */
-            char nn[32], from[400], to[400];
+            char nn[32], from[1024], to[1024];
             gcopy_in(nn, info + 32, 31);
             nn[31] = 0;
             if (!nn[0] || strchr(nn, '/') || !strcmp(nn, ".") || !strcmp(nn, "..")) r = MC_NOENTRY;
             else if (child_find(n->parent, nn, strlen(nn)) >= 0) r = MC_DENIED;
             else {
                 host_path(nd, NULL, from, sizeof from);
-                snprintf(n->name, sizeof n->name, "%s", nn);
-                host_path(nd, NULL, to, sizeof to);
-                hle_plat_mc_release();
-                int e = hle_plat_mc_rename(from, to);
+                renamed_path(nd,nn,to,sizeof to);
+                int e = rename_on_stick(nd,nn);
                 LOG("memcard: rename %s -> %s (%d)\n", from, to, e);
+                if(e<0)r=MC_DENIED;
+                else snprintf(n->name,sizeof n->name,"%s",nn);
             }
+        }
+        if(r<0)*n=previous;
+        else {
+            /* Metadata changes of an open writer must not publish its uncommitted bytes/size. */
+            if(committed[nd].used) {
+                if(flags&0x01)committed[nd].ctime=n->ctime;
+                if(flags&0x02)committed[nd].mtime=n->mtime;
+                if(flags&0x04)committed[nd].mode=(uint16_t)((committed[nd].mode&~0x180Fu)|(gh(info+20)&0x180Fu));
+                if(flags&0x10)snprintf(committed[nd].name,sizeof committed[nd].name,"%s",n->name);
+            }
+            r=checkpoint();
         }
     }
     MCLOG("sceMcSetFileInfo(%d, \"%s\", %x) = %d\n", port, name, flags, r);
     mc_end(c, MCF_SETINFO, r, 0);
 }
 
-static void delete_from_stick(int nd)
+static int remove_work_files(const char *dir)
 {
-    char hp[400];
+    n_lst=0;list_error=0;
+    if(hle_plat_mc_list(dir,list_cb,NULL)<0 || list_error)return -1;
+    for(int i=0;i<n_lst;i++)if(!lst[i].is_dir &&
+        (ends_with(lst[i].name,MC_TMP_SUFFIX)||ends_with(lst[i].name,MC_NEW_SUFFIX)||
+         ends_with(lst[i].name,MC_COPY_SUFFIX)||ends_with(lst[i].name,MC_COPYNEW_SUFFIX))) {
+        char path[1024];
+        snprintf(path,sizeof path,"%s%s%s",dir,dir[strlen(dir)-1]=='/'?"":"/",lst[i].name);
+        if(hle_plat_mc_remove(path)<0)return -1;
+    }
+    return 0;
+}
+
+static int delete_from_stick(int nd)
+{
+    char hp[1024];
     host_path(nd, NULL, hp, sizeof hp);
-    hle_plat_mc_release();
-    int e = nodes[nd].is_dir ? hle_plat_mc_rmdir(hp) : hle_plat_mc_remove(hp);
+    if(release_checked()<0)return -1;
+    int e;
+    if(nodes[nd].is_dir) {
+        e=remove_work_files(hp);
+        if(e>=0)e=hle_plat_mc_rmdir(hp);
+    } else {
+        int present=hle_plat_mc_exists(hp);
+        if(present<0)e=present;
+        else if(present)e=hle_plat_mc_remove(hp);
+        else e=committed[nd].used ? -1 : 0; /* deleting a new staged file cancels that creation */
+        const char *suffixes[]={MC_TMP_SUFFIX,MC_NEW_SUFFIX,MC_COPY_SUFFIX,MC_COPYNEW_SUFFIX};
+        for(unsigned i=0;e>=0 && i<sizeof suffixes/sizeof *suffixes;i++) {
+            host_path(nd,suffixes[i],hp,sizeof hp);
+            present=hle_plat_mc_exists(hp);
+            if(present<0)e=present;
+            else if(present)e=hle_plat_mc_remove(hp);
+        }
+    }
     if (e < 0) LOG("memcard: could not delete %s from the memory stick (%d)\n", hp, e);
+    return e;
 }
 
 HLE_SCE(sceMcDelete)                                                 /* sceMcDelete(port, slot, name) */
@@ -920,13 +1163,17 @@ HLE_SCE(sceMcDelete)                                                 /* sceMcDel
     if (!card_present(port)) { mc_end(c, MCF_DELETE, MC_NOCARD, 0); return; }
     hle_trace_call("sceMcDelete", HLE_ADDR(sceMcDelete), c);
     if (!mc_formatted) { mc_end(c, MCF_DELETE, MC_NOFORMAT, 0); return; }
+    if(checkpoint_fault) {mc_end(c,MCF_DELETE,MC_DENIED,0);return;}
     const char *name = gstr(ARG(2));
     int nd = resolve(name, NULL, NULL, NULL), r;
     if (nd <= 0) r = MC_NOENTRY;
     else if (nodes[nd].is_dir && child_count(nd)) r = MC_NOTEMPTY;
     else {
+        if(delete_from_stick(nd)<0) {
+            if(checkpoint_fn)checkpoint_fault=1;
+            mc_end(c,MCF_DELETE,MC_DENIED,0);return;
+        }
         close_handles_of(nd);
-        delete_from_stick(nd);
         int p = nodes[nd].parent;
         nodes[p].dslots++;
         now(&nodes[p].mtime);
@@ -934,26 +1181,31 @@ HLE_SCE(sceMcDelete)                                                 /* sceMcDel
         if (gd_dir == nd) gd_dir = -1;
         LOG("memcard: deleted %s\n", ps2_path(nd));
         nodes[nd].used = 0;
-        r = MC_OK;
+        if(committed[nd].used) {
+            committed[nd].used=0;
+            committed[p].dslots++;committed[p].mtime=nodes[p].mtime;
+        }
+        r = checkpoint();
     }
     MCLOG("sceMcDelete(%d, \"%s\") = %d\n", port, name, r);
     mc_end(c, MCF_DELETE, r, 0);
 }
 
-static void wipe_card(void)
+static int wipe_card(void)
 {
-    hle_plat_mc_release();
+    if(release_checked()<0)return -1;
     for (int pass = 0; pass < 16; pass++) {                   /* leaves first */
         int left = 0;
         for (int i = n_nodes - 1; i > 0; i--) {
             if (!nodes[i].used) continue;
             if (nodes[i].is_dir && child_count(i)) { left++; continue; }
-            delete_from_stick(i);
+            if(delete_from_stick(i)<0)return -1;
             nodes[i].used = 0;
         }
         if (!left) break;
     }
     for (int i = 0; i < MC_MAX_FD; i++) fh[i].used = 0;
+    if(remove_work_files(mc_root)<0)return -1;
     n_nodes = 1;
     nodes[0].len = 2;
     nodes[0].dslots = 0;
@@ -961,6 +1213,7 @@ static void wipe_card(void)
     nodes[0].mtime = nodes[0].ctime;
     mc_cwd = 0;
     gd_dir = -1;
+    return 0;
 }
 
 HLE_SCE(sceMcFormat)                                                 /* sceMcFormat(port, slot) */
@@ -969,13 +1222,19 @@ HLE_SCE(sceMcFormat)                                                 /* sceMcFor
     int port = SARG(0);
     if (!card_present(port)) { mc_end(c, MCF_FORMAT, MC_NOCARD, 0); return; }
     hle_trace_call("sceMcFormat", HLE_ADDR(sceMcFormat), c);
-    wipe_card();
+    if(checkpoint_fault) {mc_end(c,MCF_FORMAT,MC_DENIED,0);return;}
+    if(wipe_card()<0) {if(checkpoint_fn)checkpoint_fault=1;mc_end(c,MCF_FORMAT,MC_DENIED,0);return;}
     char mark[400];
     snprintf(mark, sizeof mark, "%s%s", mc_root, MC_UNFORMATTED_MARK);
-    if (hle_plat_mc_exists(mark)) hle_plat_mc_remove(mark);
+    int exists=hle_plat_mc_exists(mark);
+    if(exists<0 || (exists && hle_plat_mc_remove(mark)<0)) {
+        if(checkpoint_fn)checkpoint_fault=1;
+        mc_end(c,MCF_FORMAT,MC_DENIED,0);return;
+    }
     mc_formatted = 1;
+    memcpy(committed,nodes,sizeof nodes);
     LOG("memcard: formatted (%u KB free)\n", free_clusters());
-    mc_end(c, MCF_FORMAT, MC_OK, 0);
+    mc_end(c, MCF_FORMAT, checkpoint(), 0);
 }
 
 HLE_SCE(sceMcUnformat)                                                 /* sceMcUnformat(port, slot) */
@@ -984,14 +1243,18 @@ HLE_SCE(sceMcUnformat)                                                 /* sceMcU
     int port = SARG(0);
     if (!card_present(port)) { mc_end(c, MCF_UNFORMAT, MC_NOCARD, 0); return; }
     hle_trace_call("sceMcUnformat", HLE_ADDR(sceMcUnformat), c);
-    wipe_card();
+    if(checkpoint_fault) {mc_end(c,MCF_UNFORMAT,MC_DENIED,0);return;}
+    if(wipe_card()<0) {if(checkpoint_fn)checkpoint_fault=1;mc_end(c,MCF_UNFORMAT,MC_DENIED,0);return;}
     char mark[400];
     snprintf(mark, sizeof mark, "%s%s", mc_root, MC_UNFORMATTED_MARK);
-    hle_plat_mc_write(mark, 0, NULL, 0, 1);
-    hle_plat_mc_release();
+    if(hle_plat_mc_write(mark,0,NULL,0,1)<0 || release_checked()<0) {
+        if(checkpoint_fn)checkpoint_fault=1;
+        mc_end(c,MCF_UNFORMAT,MC_DENIED,0);return;
+    }
     mc_formatted = 0;
+    memcpy(committed,nodes,sizeof nodes);
     LOG("memcard: unformatted\n");
-    mc_end(c, MCF_UNFORMAT, MC_OK, 0);
+    mc_end(c, MCF_UNFORMAT, checkpoint(), 0);
 }
 
 HLE_SCE(sceMcGetEntSpace)                                                 /* sceMcGetEntSpace(port, slot, path) */
@@ -1016,6 +1279,7 @@ HLE_SCE(sceMcRename)                                                 /* sceMcRen
     if (!card_present(port)) { mc_end(c, MCF_RENAME, MC_NOCARD, 0); return; }
     hle_trace_call("sceMcRename", HLE_ADDR(sceMcRename), c);
     if (!mc_formatted) { mc_end(c, MCF_RENAME, MC_NOFORMAT, 0); return; }
+    if(checkpoint_fault) {mc_end(c,MCF_RENAME,MC_DENIED,0);return;}
     const char *from_name = gstr(ARG(2));
     char nn[64];
     snprintf(nn, sizeof nn, "%s", gstr(ARG(3)));
@@ -1024,13 +1288,16 @@ HLE_SCE(sceMcRename)                                                 /* sceMcRen
     else if (!nn[0] || strlen(nn) > 31 || strchr(nn, '/')) r = MC_NOENTRY;
     else if (child_find(nodes[nd].parent, nn, strlen(nn)) >= 0) r = MC_DENIED;
     else {
-        char from[400], to[400];
+        char from[1024], to[1024];
         host_path(nd, NULL, from, sizeof from);
-        snprintf(nodes[nd].name, sizeof nodes[nd].name, "%s", nn);
-        host_path(nd, NULL, to, sizeof to);
-        hle_plat_mc_release();
-        int e = hle_plat_mc_rename(from, to);
+        renamed_path(nd,nn,to,sizeof to);
+        int e=rename_on_stick(nd,nn);
         LOG("memcard: rename %s -> %s (%d)\n", from, to, e);
+        if(e<0)r=MC_DENIED;
+        else {
+            snprintf(nodes[nd].name,sizeof nodes[nd].name,"%s",nn);
+            snprintf(committed[nd].name,sizeof committed[nd].name,"%s",nn);r=checkpoint();
+        }
     }
     mc_end(c, MCF_RENAME, r, 0);
 }
@@ -1039,7 +1306,18 @@ HLE_SCE(sceMcFlush)                                                 /* sceMcFlus
 {
     if (!mc_begin(c)) return;
     if (mc_state != 2) { mc_end(c, MCF_FLUSH, MC_NOCARD, 0); return; }
-    mc_end(c, MCF_FLUSH, fd_valid(SARG(0)) ? MC_OK : MC_DENIED, 0);
+    int fd=SARG(0),r=MC_OK;
+    if(!fd_valid(fd) || checkpoint_fault)r=MC_DENIED;
+    else if(fh[fd].write_error)r=MC_FULL;
+    else {
+        McHandle *h=&fh[fd];
+        if(h->staged) {
+            now(&nodes[h->node].mtime);
+            if(stage_commit(h->node)<0) {r=MC_FULL;if(checkpoint_fn)checkpoint_fault=1;}
+            else {h->staged=0;committed_add(h->node);r=checkpoint();}
+        } else if(release_checked()<0)r=MC_DENIED;
+    }
+    mc_end(c, MCF_FLUSH, r, 0);
 }
 
 HLE_SCE(sceMcUdCheckNewCard) { RET(0); }                                     /* sceMcUdCheckNewCard */

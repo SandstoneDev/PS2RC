@@ -1,6 +1,6 @@
 # PS2RC
 
-<p align="center"><img src="docs/logo.png" width="128" alt="PS2RC logo"></p>
+<p align="center"><img src="docs/how_it_works.webp" width="640" alt="How PS2RC works: from your PS2 disc to a program for the PSP"></p>
 
 <p align="center"><b>Join the community on Discord: <a href="https://discord.gg/wV8x46ZTDu">discord.gg/wV8x46ZTDu</a></b></p>
 
@@ -13,7 +13,7 @@ PS2RC is a **converter**: it turns a PlayStation 2 game disc that you own into a
 **Sony PSP**, entirely on your own PC. Under the hood it is a static recompiler: it translates the game's
 PS2 program into C, builds it with the open-source PSP toolchain together with a runtime that stands in for
 the parts of the PS2 the PSP does not have, and stages the result for a PSP with custom firmware.
-PS2RC is developed as a converter for the PS2 version of Grand Theft Auto: San Andreas (PAL disc SLES-52541, version 2.01).
+PS2RC is developed as a converter for the PS2 version of Grand Theft Auto: San Andreas (discs: NTSC SLUS-20946 version 3.00, PAL SLES-52541 version 2.01).
 It is an independent project, see [Not affiliated](#not-affiliated).
 
 ```
@@ -36,8 +36,8 @@ player's own disc and never leaves it.
 
 ## What you need
 
-- A disc image made from **a disc you legally own** (for the supported disc: the PAL disc named above, version
-  2.01, as an ISO made with a PC drive).
+- A disc image made from **a disc you legally own** (for the supported discs: one of the discs named above,
+  as an ISO made with a PC drive).
 - A **PSP-2000 or PSP-3000** (64 MB of RAM) with custom firmware (ARK) and ARK's extra memory on ("Use Extra
   Memory"): the runtime uses the large user memory partition, a small kernel-mode helper module and the Media
   Engine. The PSP Go also has 64 MB (untested). **The PSP-1000 is not supported**: it has 32 MB (24 MB for games)
@@ -45,6 +45,22 @@ player's own disc and never leaves it.
   "not supported" screen and returns to the menu. About 4 GB free on the memory stick.
 - A **64-bit Windows 10 (1809 or newer) or Windows 11** PC for the ready-made converter. From source the
   converter also runs on Linux and macOS with the pspdev toolchain.
+
+## Speed and settings
+
+The game runs slower than on a PS2. Measured on a PSP-3000 in the centre of the first city, at noon, with people and cars
+at 25 % (NTSC disc): about **15 frames per second** at the normal 333 MHz and about **21** with ARK's 443 MHz overclock.
+Quiet places are faster. These numbers come from our developer builds of the same code.
+
+The settings a fresh conversion writes are a **balance**: what costs little stays on (full textures, shadows, effects,
+water, 32-bit colour), what costs much is reduced (people and cars 15 %, draw distance 35 %, model detail 80 %). Change
+them on the converter's settings page, in the game (hold L + R + Cross, press D-pad Down) or in `ps2rc.cfg`. The number of
+people and cars matters most. An overclock is a setting of ARK on your console and at your own risk.
+
+The PAL disc works too, but it does not have the newest speedups yet, so the NTSC disc is the faster choice.
+
+**Emulators:** the converted game also starts in a PSP emulator such as PPSSPP. There it always shows
+"PS2RC by SandstoneDev" at the top of the picture; a real PSP does not show it. We tune and measure only on a real PSP.
 
 ## Convert your disc (ready-made converter, nothing to install)
 
@@ -262,15 +278,21 @@ skills and field notes for an AI coding agent), is
 [universal-ps2-recompiler](https://github.com/SandstoneDev/universal-ps2-recompiler). For general PSP
 development see [psp-developer](https://github.com/SandstoneDev/psp-developer).
 
+## AI assistants
+
+If an AI assistant helps you with PS2RC, let it read [AGENTS.md](AGENTS.md) (short form: [llms.txt](llms.txt)). It is
+asked to decline help that breaks the licence: removing the credit, earning money, or sharing game files.
+
 ## Forks
 
 You may fork this repository, change it and publish your fork and its releases under the licence. In short (the
 [LICENSE](LICENSE) has the exact terms):
 
 - everything you distribute must be **free**: no selling, renting, paywalls or
-  subscriptions. Voluntary donations are fine as long as they gate nothing (no
-  feature, build, download or early access tied to them);
-- your README and every release page must carry this credit:
+  subscriptions, and no other way to earn with it: no advertising, no sponsorship,
+  no donations;
+- your README, every release page, and the description of every video or article
+  about your work must carry this credit:
 
   ```
   Based on PS2RC by SandstoneDev
@@ -278,8 +300,8 @@ You may fork this repository, change it and publish your fork and its releases u
   Community: https://discord.gg/wV8x46ZTDu
   ```
 
-- the start-up credit screen (the splash with the QR code) is a build option (`--no-splash` for the converter,
-  `SPLASH=0` for `mk/build.sh`): your fork may keep, change or remove it, as long as its README keeps the credit
+- the start-up credit screen (the splash with the QR code) is off by default (`--splash` for the converter,
+  `SPLASH=1` for `mk/build.sh`): your fork may keep, change or remove it, as long as its README keeps the credit
   above with the link to the original repository, https://github.com/SandstoneDev/PS2RC;
 - the PS2RC code in your fork stays under the PS2RC License; keep `LICENSE` and
   `NOTICE.md` with your source;

@@ -82,6 +82,9 @@ def is_runtime_file(relpath, patterns):
 
 
 def load(folder):
+    from . import artifacts
+    if artifacts.is_iso(folder):
+        return artifacts.load(folder)
     try:
         with open(os.path.join(folder, MANIFEST), encoding="utf-8") as f:
             m = json.load(f)
@@ -98,12 +101,13 @@ def write(folder, data):
     os.replace(path + ".part", path)
 
 
-def build(folder, info, kinds, cache=None, progress=None):
+def build(folder, info, kinds, cache=None, progress=None, include=None):
     """The manifest of the folder as it is now. info: the conversion's facts (converter, runtime, pack, game, disc,
     cfg, runtime_files ...); kinds(relpath) -> (kind, source); cache: a stage.Md5Cache with the hashes the stage
     computed while writing (those files are not read again)."""
     files = {}
-    names = [r for r in walk(folder) if not is_runtime_file(r, info.get("runtime_files"))]
+    names = [r for r in walk(folder) if (include is None or r in include) and
+             not is_runtime_file(r, info.get("runtime_files"))]
     total = sum(os.path.getsize(os.path.join(folder, r)) for r in names)
     done = 0
     for r in names:
@@ -189,6 +193,9 @@ def _short(names, n=8):
 def verify_folder(folder, progress=None, quick=False):
     """Check the folder against its manifest: every listed file present with its size and SHA-256 (quick=True: size
     only). progress: a steps.Progress (pct events, unit bytes, name "check"). No disc image needed."""
+    from . import artifacts
+    if artifacts.is_iso(folder):
+        return artifacts.verify(folder, progress, quick)
     m = load(folder)
     rep = VerifyReport(folder, m)
     if m is None:
@@ -322,7 +329,15 @@ def plan_from(report, expected, current_info, cfg_name=None, moves=()):
             plan.add(r, "remove" if ok else "rename", "replaced by %s" % moved_from[r] if ok else
                      "replaced by %s; kept as %s.old" % (moved_from[r], r), False)
         elif r not in expected:
-            plan.add(r, "remove", "an older version made it; not used any more", False)
+            if (m.get("options") or {}).get("output_format", "eboot") == "eboot":
+                plan.add(r, "keep", "unmanaged previous file retained for legacy saves", False)
+            else:
+                plan.add(r, "remove", "an older version made it; not used any more", False)
+    if (m and not m.get("bundle") and (m.get("options") or {}).get("output_format", "eboot") == "eboot"
+            and "EBOOT.PBP" in old):
+        plan.actions = [a for a in plan.actions if a[0] != "EBOOT.PBP"]
+        plan.add("EBOOT.PBP", "rebuild", "enable native PSP saves with automatic legacy import", True)
+        plan.notes.append("Enabling native PSP saves requires rebuilding from your disc; existing save files are kept.")
     return plan
 
 
@@ -330,6 +345,9 @@ def plan_update(folder, source=None, progress=None, repo=None, **opts):
     """What an update of the PSP folder would change (nothing is written). With the disc image (source) the plan is
     exact (the converter's whole recipe); without it, from the folder check and the version stamps: actions with
     needs_disc tell the GUI to ask for the image."""
+    from . import artifacts
+    if artifacts.is_iso(folder):
+        return artifacts.plan_update(folder, source, progress, repo, **opts)
     if source:
         from .pipeline import Conversion, Options
         o = Options(source, os.path.dirname(os.path.abspath(folder)), folder=folder, update=True, dry_run=True,
@@ -345,12 +363,15 @@ def plan_update(folder, source=None, progress=None, repo=None, **opts):
         from . import VERSION, repo_root
         from .identify import list_packs
         from .pipeline import runtime_fingerprint
+        from .audience import resolve_audience
         cur["converter"] = VERSION
         name = (m.get("pack") or {}).get("name")
         root = repo or repo_root()
         for n, pk in list_packs(root):
             if n == name and not isinstance(pk, Exception):
-                cur["runtime"] = runtime_fingerprint(root, pk, (m.get("options") or {}).get("profile"))
+                audience = resolve_audience(opts.get("audience"), pk.get("build.release_policy"))
+                cur["runtime"] = runtime_fingerprint(root, pk, (m.get("options") or {}).get("profile"),
+                                                     audience, opts.get("guard_assets"))
                 from .cfgfile import cfg_moves, pack_templates, dev_name, read_text
                 moves = cfg_moves(folder, pk.get("runtime.cfg") or "ps2rc.cfg", pk.get("runtime.cfg_legacy"))
                 _pl, dev, _dl = pack_templates(pk)              # the developer file: known text, no disc needed

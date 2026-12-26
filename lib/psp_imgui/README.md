@@ -1,5 +1,8 @@
 # psp_imgui - Dear ImGui on the PSP
 
+**MIT licensed** PSP backend, widgets, tools and example by SandstoneDev.
+See `LICENSE`, `LICENSE.md` and `NOTICE.md` for all component notices.
+
 A small, self-contained layer that runs [Dear ImGui](https://github.com/ocornut/imgui) on the PlayStation Portable:
 
 - **GE renderer** (sceGu): ImGui's triangles as indexed `GU_TRIANGLES` in through mode, one GE scissor per draw
@@ -36,7 +39,7 @@ of an application should show long text wrapped (`ImGui::TextWrapped`), not smal
 | GE list per frame | ~24 bytes per vertex + 2 per index: ~60 KB for 2,500 vertices |
 
 Compile with `-ffunction-sections -fdata-sections` and partial-link the UI objects with `psp-ld -r --gc-sections -u
-<each function you call>` (example/Makefile, PS2RC's mk/Makefile.psp) - ImGui is big, but most of it falls away. Do
+<each function you call>` (see `example/Makefile`) - ImGui is big, but most of it falls away. Do
 not put `-Wl,--gc-sections` on the final EBOOT link: it also drops the PSP import stub sections ("no nid section").
 
 ## Build
@@ -95,9 +98,9 @@ GREATER 0, texturing on, depth test off - restore your own state afterwards. It 
 
 ## Used by
 
-PS2RC's in-game settings menu (`hle/psp/hle_menu.cpp`, opened with L + R + Cross + D-pad Down in game) - a complete example of a
-modal menu over a paused game: frozen last frame under the menu, tabs on L / R, a help popup on Square, values
-applied live, a save that keeps the comments of the settings file.
+Originally developed for PS2RC's in-game settings menu. The complete standalone
+example is in `example/`; no PS2RC runtime, game code or assets are required.
+Use it in your own homebrew games, engines and tools under the MIT License.
 
 ## Versions and licences
 

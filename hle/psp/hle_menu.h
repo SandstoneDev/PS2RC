@@ -26,7 +26,8 @@ typedef struct {
     int (*frame_begin)(void);                      /* 1 = a GE list is open on the next display buffer, game picture in */
     void (*frame_end)(int shot);                   /* finish + wait + present; shot > 0: also save that frame (BMP) */
     double (*seconds)(void);                       /* real time, seconds */
-    int (*read_file)(int dev, char *buf, int cap); /* the player (0) / developer (1) cfg file: bytes, -1 = none */
+    int (*read_file)(int dev, char *buf, int cap); /* the player (0) / developer (1) cfg file: bytes, -1 = no such
+                                                      file, -2 = it is there but cannot be read (nothing is written) */
     int (*write_file)(int dev, const char *buf, int n);   /* replace that file: 0 = ok */
     void (*log)(const char *line);                 /* one session.log line (no newline needed) */
     void (*idle)(void);                            /* once per menu frame after the present: vblank wait, watchdog */

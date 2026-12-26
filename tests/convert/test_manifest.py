@@ -46,7 +46,7 @@ def _fake_build(monkeypatch):
 
     def link(self):
         for n in ("ps2rc.elf", "ps2rc_strip.elf"):
-            open(os.path.join(self.bdir, n), "wb").write(b"\x7fELF" + bytes(60))
+            open(os.path.join(self.bdir, n), "wb").write(b"\x7fELF" + bytes(60) + b"PS2RC_PHYSICAL_PSP_GUARD_V1")
 
     def prx(self):
         os.makedirs(os.path.join(self.bdir, "prx"), exist_ok=True)
@@ -289,3 +289,28 @@ def test_cli_icon1_from_a_clip_is_the_windows_format(env, tmp_path, monkeypatch)
     from ps2rc.pbp import Pbp, icon1
     data = Pbp.read(os.path.join(res["folder"], "EBOOT.PBP"))["ICON1.PMF"]
     assert data[:8] == b"PSMF0012" and icon1.entry_points(data)
+
+
+@pytest.mark.parametrize("policy,audience", [(None,"general-psp"),("physical-psp","physical-psp")])
+def test_fresh_and_discless_update_resolve_the_same_pack_policy(env, policy, audience):
+    import json
+    iso, repo, out = env
+    pk = os.path.join(repo,"games",PACK,"pack.toml")
+    if policy:
+        text = open(pk).read().replace("[build]", '[build]\nrelease_policy="physical-psp"')
+        open(pk,"w").write(text)
+    res,_ = _conv(iso,repo,out)
+    m = mf.load(res["folder"])
+    assert m["options"]["audience"] == audience
+    # Preview and discless repair must agree with fresh conversion, with no false rebuild.
+    plan = mf.plan_update(res["folder"],repo=repo)
+    assert not plan.needs_disc, plan.text()
+    opts = Options(None,out,repo=repo,folder=res["folder"],update=True,dry_run=True)
+    conv=Conversion(opts,Progress())
+    conv.run()
+    assert opts.audience == audience
+    if policy:
+        with pytest.raises(ConvertError, match="general-psp"):
+            _conv(iso,repo,out,update=True,audience="general-psp")
+        private,_ = _conv(iso,repo,out,update=True,audience="private-qa")
+        assert mf.load(private["folder"])["options"]["audience"] == "private-qa"

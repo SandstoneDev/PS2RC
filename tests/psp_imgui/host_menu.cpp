@@ -136,6 +136,7 @@ static int h_read(int dev, char *buf, int cap)
 {
     char p[512];
     path_of(dev, p, sizeof p);
+    if (getenv("MENU_TEST_UNREADABLE")) return -2;    // there, but its open failed
     FILE *f = fopen(p, "rb");
     if (!f) return -1;
     int n = (int)fread(buf, 1, (size_t)cap, f);

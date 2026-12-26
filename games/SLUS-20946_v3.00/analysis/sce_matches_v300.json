@@ -1,0 +1,5009 @@
+[
+ {
+  "addr": "0028b4c0",
+  "lib": "mslgcc_ps2",
+  "name": "__dt__Q23std9bad_allocFv",
+  "size": 92,
+  "where": "main",
+  "ambiguous": [
+   "mslgcc_ps2:__dt__Q23std10bad_typeidFv",
+   "mslgcc_ps2:__dt__Q23std13bad_exceptionFv",
+   "mslgcc_ps2:__dt__Q23std8bad_castFv",
+   "mslgcc_ps2:__dt__Q23std9bad_allocFv"
+  ]
+ },
+ {
+  "addr": "0028c160",
+  "lib": "mslgcc_ps2",
+  "name": "__dt__Q23std9exceptionFv",
+  "size": 76,
+  "where": "main"
+ },
+ {
+  "addr": "0028c620",
+  "lib": "mslgcc_ps2",
+  "name": "__dt__Q23std9bad_allocFv",
+  "size": 92,
+  "where": "main",
+  "ambiguous": [
+   "mslgcc_ps2:__dt__Q23std10bad_typeidFv",
+   "mslgcc_ps2:__dt__Q23std13bad_exceptionFv",
+   "mslgcc_ps2:__dt__Q23std8bad_castFv",
+   "mslgcc_ps2:__dt__Q23std9bad_allocFv"
+  ]
+ },
+ {
+  "addr": "0037fe38",
+  "lib": "libgcc",
+  "name": "__get_eh_context",
+  "size": 36,
+  "where": "main",
+  "ambiguous": [
+   "libgcc:__get_eh_context",
+   "libhttps:R_free",
+   "libhttps:R_free_locked",
+   "libhttps:R_malloc",
+   "libhttps:R_malloc_locked",
+   "libhttps:R_realloc"
+  ]
+ },
+ {
+  "addr": "0039bd70",
+  "lib": "gcc_wrapper",
+  "name": "_f_ulltof",
+  "size": 68,
+  "where": "main"
+ },
+ {
+  "addr": "0039bdc0",
+  "lib": "gcc_wrapper",
+  "name": "_d_utod",
+  "size": 84,
+  "where": "main"
+ },
+ {
+  "addr": "003c12f8",
+  "lib": "libgcc",
+  "name": "__get_eh_context",
+  "size": 36,
+  "where": "main",
+  "ambiguous": [
+   "libgcc:__get_eh_context",
+   "libhttps:R_free",
+   "libhttps:R_free_locked",
+   "libhttps:R_malloc",
+   "libhttps:R_malloc_locked",
+   "libhttps:R_realloc"
+  ]
+ },
+ {
+  "addr": "003d3100",
+  "lib": "mslgcc_ps2",
+  "name": "__dt__Q23std9exceptionFv",
+  "size": 76,
+  "where": "main"
+ },
+ {
+  "addr": "003d3180",
+  "lib": "mslgcc_ps2",
+  "name": "__dt__Q23std9bad_allocFv",
+  "size": 92,
+  "where": "main",
+  "ambiguous": [
+   "mslgcc_ps2:__dt__Q23std10bad_typeidFv",
+   "mslgcc_ps2:__dt__Q23std13bad_exceptionFv",
+   "mslgcc_ps2:__dt__Q23std8bad_castFv",
+   "mslgcc_ps2:__dt__Q23std9bad_allocFv"
+  ]
+ },
+ {
+  "addr": "003d3740",
+  "lib": "mslgcc_ps2",
+  "name": "__dt__Q23std9bad_allocFv",
+  "size": 92,
+  "where": "main",
+  "ambiguous": [
+   "mslgcc_ps2:__dt__Q23std10bad_typeidFv",
+   "mslgcc_ps2:__dt__Q23std13bad_exceptionFv",
+   "mslgcc_ps2:__dt__Q23std8bad_castFv",
+   "mslgcc_ps2:__dt__Q23std9bad_allocFv"
+  ]
+ },
+ {
+  "addr": "003d3a30",
+  "lib": "mslgcc_ps2",
+  "name": "__dt__Q23std9bad_allocFv",
+  "size": 92,
+  "where": "main",
+  "ambiguous": [
+   "mslgcc_ps2:__dt__Q23std10bad_typeidFv",
+   "mslgcc_ps2:__dt__Q23std13bad_exceptionFv",
+   "mslgcc_ps2:__dt__Q23std8bad_castFv",
+   "mslgcc_ps2:__dt__Q23std9bad_allocFv"
+  ]
+ },
+ {
+  "addr": "003d3d20",
+  "lib": "mslgcc_ps2",
+  "name": "__dt__Q23std9bad_allocFv",
+  "size": 92,
+  "where": "main",
+  "ambiguous": [
+   "mslgcc_ps2:__dt__Q23std10bad_typeidFv",
+   "mslgcc_ps2:__dt__Q23std13bad_exceptionFv",
+   "mslgcc_ps2:__dt__Q23std8bad_castFv",
+   "mslgcc_ps2:__dt__Q23std9bad_allocFv"
+  ]
+ },
+ {
+  "addr": "003de3b0",
+  "lib": "mslgcc_ps2",
+  "name": "__dt__Q23std9exceptionFv",
+  "size": 76,
+  "where": "main"
+ },
+ {
+  "addr": "003fca90",
+  "lib": "mslgcc_ps2",
+  "name": "__dt__Q23std9exceptionFv",
+  "size": 76,
+  "where": "main"
+ },
+ {
+  "addr": "00490250",
+  "lib": "mslgcc_ps2",
+  "name": "__dt__Q23std9exceptionFv",
+  "size": 76,
+  "where": "main"
+ },
+ {
+  "addr": "0051ca68",
+  "lib": "libcdvd",
+  "name": "sceCdCallback",
+  "size": 104,
+  "where": "main"
+ },
+ {
+  "addr": "0051cad0",
+  "lib": "libcdvd",
+  "name": "_sceCd_cd_callback",
+  "size": 160,
+  "where": "main",
+  "ambiguous": [
+   "libcdvd:_sceCd_cd_callback",
+   "libcdvd:cd_callback"
+  ]
+ },
+ {
+  "addr": "0051cb70",
+  "lib": "libcdvd",
+  "name": "_Cdvd_cbLoop",
+  "size": 208,
+  "where": "main",
+  "ambiguous": [
+   "libcdvd:_Cdvd_cbLoop",
+   "libcdvd:_sceCd_cbLoop"
+  ]
+ },
+ {
+  "addr": "0051cce0",
+  "lib": "libcdvd",
+  "name": "_sceCd_cd_read_intr",
+  "size": 184,
+  "where": "main"
+ },
+ {
+  "addr": "0051cd98",
+  "lib": "libcdvd",
+  "name": "cmd_sem_init",
+  "size": 228,
+  "where": "main"
+ },
+ {
+  "addr": "0051ce80",
+  "lib": "libcdvd",
+  "name": "cdvd_exit",
+  "size": 160,
+  "where": "main"
+ },
+ {
+  "addr": "0051cf20",
+  "lib": "libcdvd",
+  "name": "sceCdPOffCallback",
+  "size": 128,
+  "where": "main"
+ },
+ {
+  "addr": "0051cfa0",
+  "lib": "libcdvd",
+  "name": "_sceCd_Poff_Intr",
+  "size": 84,
+  "where": "main"
+ },
+ {
+  "addr": "0051cff8",
+  "lib": "libcdvd",
+  "name": "PowerOffCB",
+  "size": 120,
+  "where": "main"
+ },
+ {
+  "addr": "0051d070",
+  "lib": "libcdvd",
+  "name": "sceCdLayerSearchFile",
+  "size": 764,
+  "where": "main"
+ },
+ {
+  "addr": "0051d390",
+  "lib": "libcdvd",
+  "name": "_sceCd_ncmd_prechk",
+  "size": 344,
+  "where": "main"
+ },
+ {
+  "addr": "0051d4e8",
+  "lib": "libcdvd",
+  "name": "sceCdNcmdDiskReady",
+  "size": 152,
+  "where": "main"
+ },
+ {
+  "addr": "0051d580",
+  "lib": "libcdvd",
+  "name": "sceCdSync",
+  "size": 160,
+  "where": "main"
+ },
+ {
+  "addr": "0051d620",
+  "lib": "libcdvd",
+  "name": "sceCdSyncS",
+  "size": 108,
+  "where": "main"
+ },
+ {
+  "addr": "0051d690",
+  "lib": "libcdvd",
+  "name": "_sceCd_scmd_prechk",
+  "size": 344,
+  "where": "main"
+ },
+ {
+  "addr": "0051d898",
+  "lib": "libcdvd",
+  "name": "sceCdInit",
+  "size": 744,
+  "where": "main"
+ },
+ {
+  "addr": "0051db80",
+  "lib": "libcdvd",
+  "name": "sceCdDiskReady_old",
+  "size": 536,
+  "where": "main"
+ },
+ {
+  "addr": "0051dd98",
+  "lib": "libcdvd",
+  "name": "sceCdDiskReady",
+  "size": 544,
+  "where": "main"
+ },
+ {
+  "addr": "0051dfb8",
+  "lib": "libcdvd",
+  "name": "sceCdStandby",
+  "size": 172,
+  "where": "main"
+ },
+ {
+  "addr": "0051e068",
+  "lib": "libcdvd",
+  "name": "sceCdBreak",
+  "size": 184,
+  "where": "main"
+ },
+ {
+  "addr": "0051e120",
+  "lib": "libcdvd",
+  "name": "_sceCdSetTimeout",
+  "size": 212,
+  "where": "main"
+ },
+ {
+  "addr": "0051e1f8",
+  "lib": "libcdvd",
+  "name": "sceCdReadDvdDualInfo",
+  "size": 208,
+  "where": "main"
+ },
+ {
+  "addr": "0051e2c8",
+  "lib": "libcdvd",
+  "name": "sceCdPowerOff",
+  "size": 180,
+  "where": "main"
+ },
+ {
+  "addr": "0051e380",
+  "lib": "libcdvd",
+  "name": "sceCdMmode",
+  "size": 208,
+  "where": "main"
+ },
+ {
+  "addr": "0051e478",
+  "lib": "libcdvd",
+  "name": "sceCdReadClock",
+  "size": 188,
+  "where": "main"
+ },
+ {
+  "addr": "0052fa28",
+  "lib": "libgcc",
+  "name": "__muldi3",
+  "size": 116,
+  "where": "main"
+ },
+ {
+  "addr": "0052faa0",
+  "lib": "libgcc",
+  "name": "__divdi3",
+  "size": 1684,
+  "where": "main"
+ },
+ {
+  "addr": "00530138",
+  "lib": "libgcc",
+  "name": "__moddi3",
+  "size": 1680,
+  "where": "main"
+ },
+ {
+  "addr": "005307c8",
+  "lib": "libgcc",
+  "name": "__udivdi3",
+  "size": 1404,
+  "where": "main"
+ },
+ {
+  "addr": "00530d48",
+  "lib": "libgcc",
+  "name": "__umoddi3",
+  "size": 1384,
+  "where": "main"
+ },
+ {
+  "addr": "005312b0",
+  "lib": "libgcc",
+  "name": "__floatdidf",
+  "size": 168,
+  "where": "main"
+ },
+ {
+  "addr": "00531358",
+  "lib": "libgcc",
+  "name": "__floatdisf",
+  "size": 232,
+  "where": "main"
+ },
+ {
+  "addr": "00531440",
+  "lib": "libgcc",
+  "name": "__fixunsdfdi",
+  "size": 280,
+  "where": "main"
+ },
+ {
+  "addr": "00531558",
+  "lib": "libgcc",
+  "name": "__fixdfdi",
+  "size": 120,
+  "where": "main"
+ },
+ {
+  "addr": "005315d0",
+  "lib": "libgcc",
+  "name": "__fixunssfdi",
+  "size": 296,
+  "where": "main"
+ },
+ {
+  "addr": "005316f8",
+  "lib": "libgcc",
+  "name": "__pack_f",
+  "size": 180,
+  "where": "main"
+ },
+ {
+  "addr": "005317b0",
+  "lib": "libgcc",
+  "name": "__unpack_f",
+  "size": 92,
+  "where": "main"
+ },
+ {
+  "addr": "00531810",
+  "lib": "libgcc",
+  "name": "__make_fp",
+  "size": 44,
+  "where": "main"
+ },
+ {
+  "addr": "00531840",
+  "lib": "libgcc",
+  "name": "fptodp",
+  "size": 60,
+  "where": "main"
+ },
+ {
+  "addr": "00531880",
+  "lib": "libgcc",
+  "name": "fptoui",
+  "size": 128,
+  "where": "main"
+ },
+ {
+  "addr": "00531900",
+  "lib": "libgcc",
+  "name": "__pack_d",
+  "size": 216,
+  "where": "main"
+ },
+ {
+  "addr": "005319d8",
+  "lib": "libgcc",
+  "name": "__unpack_d",
+  "size": 188,
+  "where": "main"
+ },
+ {
+  "addr": "00531a98",
+  "lib": "libgcc",
+  "name": "_fpadd_parts",
+  "size": 604,
+  "where": "main"
+ },
+ {
+  "addr": "00531cf8",
+  "lib": "libgcc",
+  "name": "dpadd",
+  "size": 88,
+  "where": "main"
+ },
+ {
+  "addr": "00531d50",
+  "lib": "libgcc",
+  "name": "dpsub",
+  "size": 100,
+  "where": "main"
+ },
+ {
+  "addr": "00531db8",
+  "lib": "libgcc",
+  "name": "dpmul",
+  "size": 644,
+  "where": "main"
+ },
+ {
+  "addr": "00532040",
+  "lib": "libgcc",
+  "name": "dpdiv",
+  "size": 320,
+  "where": "main"
+ },
+ {
+  "addr": "00532180",
+  "lib": "libgcc",
+  "name": "__fpcmp_parts_d",
+  "size": 288,
+  "where": "main"
+ },
+ {
+  "addr": "005322a0",
+  "lib": "libgcc",
+  "name": "dpcmp",
+  "size": 76,
+  "where": "main"
+ },
+ {
+  "addr": "005322f0",
+  "lib": "libgcc",
+  "name": "litodp",
+  "size": 184,
+  "where": "main"
+ },
+ {
+  "addr": "005323a8",
+  "lib": "libgcc",
+  "name": "dptoli",
+  "size": 156,
+  "where": "main"
+ },
+ {
+  "addr": "00532448",
+  "lib": "libgcc",
+  "name": "__make_dp",
+  "size": 44,
+  "where": "main"
+ },
+ {
+  "addr": "00532478",
+  "lib": "libgcc",
+  "name": "dptofp",
+  "size": 84,
+  "where": "main"
+ },
+ {
+  "addr": "005324d0",
+  "lib": "libgcc",
+  "name": "dptoul",
+  "size": 160,
+  "where": "main"
+ },
+ {
+  "addr": "00532570",
+  "lib": "libpad",
+  "name": "scePadInit",
+  "size": 320,
+  "where": "main"
+ },
+ {
+  "addr": "005326b0",
+  "lib": "libpad",
+  "name": "_pad_intr_hdr",
+  "size": 72,
+  "where": "main"
+ },
+ {
+  "addr": "005326f8",
+  "lib": "libpad",
+  "name": "scePadInit2",
+  "size": 224,
+  "where": "main"
+ },
+ {
+  "addr": "005327d8",
+  "lib": "libpad",
+  "name": "scePadEnd",
+  "size": 136,
+  "where": "main"
+ },
+ {
+  "addr": "00532860",
+  "lib": "libpad",
+  "name": "_send_to_iop",
+  "size": 276,
+  "where": "main"
+ },
+ {
+  "addr": "00532978",
+  "lib": "libpad",
+  "name": "scePadPortOpen",
+  "size": 484,
+  "where": "main"
+ },
+ {
+  "addr": "00532b60",
+  "lib": "libpad",
+  "name": "scePadPortClose",
+  "size": 184,
+  "where": "main"
+ },
+ {
+  "addr": "00532c18",
+  "lib": "libpad",
+  "name": "scePadGetDmaStr",
+  "size": 96,
+  "where": "main"
+ },
+ {
+  "addr": "00532c78",
+  "lib": "libpad",
+  "name": "scePadGetFrameCount",
+  "size": 80,
+  "where": "main"
+ },
+ {
+  "addr": "00532cc8",
+  "lib": "libpad",
+  "name": "scePadRead",
+  "size": 180,
+  "where": "main"
+ },
+ {
+  "addr": "00532d80",
+  "lib": "libpad",
+  "name": "scePadGetState",
+  "size": 200,
+  "where": "main"
+ },
+ {
+  "addr": "00532e48",
+  "lib": "libpad",
+  "name": "scePadStateIntToStr",
+  "size": 52,
+  "where": "main"
+ },
+ {
+  "addr": "00532e80",
+  "lib": "libpad",
+  "name": "scePadSetReqState",
+  "size": 164,
+  "where": "main"
+ },
+ {
+  "addr": "00532f28",
+  "lib": "libpad",
+  "name": "scePadGetReqState",
+  "size": 80,
+  "where": "main"
+ },
+ {
+  "addr": "00532f78",
+  "lib": "libpad",
+  "name": "scePadReqIntToStr",
+  "size": 52,
+  "where": "main",
+  "ambiguous": [
+   "libpad2:scePad2StateIntToStr",
+   "libpad:scePadReqIntToStr"
+  ]
+ },
+ {
+  "addr": "00532fb0",
+  "lib": "libpad",
+  "name": "scePadInfoAct",
+  "size": 288,
+  "where": "main"
+ },
+ {
+  "addr": "005330d0",
+  "lib": "libpad",
+  "name": "scePadInfoComb",
+  "size": 284,
+  "where": "main"
+ },
+ {
+  "addr": "005331f0",
+  "lib": "libpad",
+  "name": "scePadInfoMode",
+  "size": 312,
+  "where": "main"
+ },
+ {
+  "addr": "00533328",
+  "lib": "libpad",
+  "name": "scePadSetMainMode",
+  "size": 180,
+  "where": "main"
+ },
+ {
+  "addr": "005333e0",
+  "lib": "libpad",
+  "name": "scePadSetActDirect",
+  "size": 192,
+  "where": "main"
+ },
+ {
+  "addr": "005334a0",
+  "lib": "libpad",
+  "name": "scePadSetActAlign",
+  "size": 216,
+  "where": "main"
+ },
+ {
+  "addr": "00533578",
+  "lib": "libpad",
+  "name": "scePadGetButtonMask",
+  "size": 180,
+  "where": "main"
+ },
+ {
+  "addr": "00533630",
+  "lib": "libpad",
+  "name": "scePadSetButtonInfo",
+  "size": 176,
+  "where": "main"
+ },
+ {
+  "addr": "005336e0",
+  "lib": "libpad",
+  "name": "scePadInfoPressMode",
+  "size": 92,
+  "where": "main"
+ },
+ {
+  "addr": "00533740",
+  "lib": "libpad",
+  "name": "scePadEnterPressMode",
+  "size": 84,
+  "where": "main"
+ },
+ {
+  "addr": "00533798",
+  "lib": "libpad",
+  "name": "scePadExitPressMode",
+  "size": 84,
+  "where": "main"
+ },
+ {
+  "addr": "005337f0",
+  "lib": "libpad",
+  "name": "scePadSetVrefParam",
+  "size": 204,
+  "where": "main"
+ },
+ {
+  "addr": "005338c0",
+  "lib": "libpad",
+  "name": "scePadGetPortMax",
+  "size": 100,
+  "where": "main"
+ },
+ {
+  "addr": "00533928",
+  "lib": "libpad",
+  "name": "scePadGetSlotMax",
+  "size": 104,
+  "where": "main"
+ },
+ {
+  "addr": "00533990",
+  "lib": "libpad",
+  "name": "scePadGetModVersion",
+  "size": 100,
+  "where": "main"
+ },
+ {
+  "addr": "005339f8",
+  "lib": "libpad",
+  "name": "scePadSetWarningLevel",
+  "size": 104,
+  "where": "main"
+ },
+ {
+  "addr": "00533a60",
+  "lib": "libpad",
+  "name": "scePadSetDmaCallback",
+  "size": 292,
+  "where": "main"
+ },
+ {
+  "addr": "00533b88",
+  "lib": "libscf",
+  "name": "GetRomName",
+  "size": 112,
+  "where": "main"
+ },
+ {
+  "addr": "00533bf8",
+  "lib": "libscf",
+  "name": "IsT10K",
+  "size": 64,
+  "where": "main"
+ },
+ {
+  "addr": "00533c38",
+  "lib": "libscf",
+  "name": "sceScfGetLanguage",
+  "size": 96,
+  "where": "main"
+ },
+ {
+  "addr": "00533cb8",
+  "lib": "libscf",
+  "name": "sceScfGetAspect",
+  "size": 64,
+  "where": "main"
+ },
+ {
+  "addr": "00533cf8",
+  "lib": "libscf",
+  "name": "sceScfGetSpdif",
+  "size": 60,
+  "where": "main"
+ },
+ {
+  "addr": "00533d38",
+  "lib": "libscf",
+  "name": "sceScfGetTimeZone",
+  "size": 76,
+  "where": "main"
+ },
+ {
+  "addr": "00533d88",
+  "lib": "libscf",
+  "name": "sceScfGetDateNotation",
+  "size": 100,
+  "where": "main"
+ },
+ {
+  "addr": "00533df0",
+  "lib": "libscf",
+  "name": "sceScfGetSummerTime",
+  "size": 104,
+  "where": "main"
+ },
+ {
+  "addr": "00533e58",
+  "lib": "libscf",
+  "name": "sceScfGetTimeNotation",
+  "size": 104,
+  "where": "main"
+ },
+ {
+  "addr": "00533ec0",
+  "lib": "libscf",
+  "name": "tobcd",
+  "size": 44,
+  "where": "main"
+ },
+ {
+  "addr": "00533ef0",
+  "lib": "libscf",
+  "name": "frombcd",
+  "size": 32,
+  "where": "main"
+ },
+ {
+  "addr": "00533f10",
+  "lib": "libscf",
+  "name": "convertfrombcd",
+  "size": 104,
+  "where": "main",
+  "ambiguous": [
+   "libscf:convertfrombcd",
+   "libscf:converttobcd"
+  ]
+ },
+ {
+  "addr": "00533f78",
+  "lib": "libscf",
+  "name": "convertfrombcd",
+  "size": 104,
+  "where": "main",
+  "ambiguous": [
+   "libscf:convertfrombcd",
+   "libscf:converttobcd"
+  ]
+ },
+ {
+  "addr": "00533fe0",
+  "lib": "libscf",
+  "name": "adddate",
+  "size": 180,
+  "where": "main"
+ },
+ {
+  "addr": "00534098",
+  "lib": "libscf",
+  "name": "subdate",
+  "size": 164,
+  "where": "main"
+ },
+ {
+  "addr": "00534140",
+  "lib": "libscf",
+  "name": "addhour",
+  "size": 48,
+  "where": "main"
+ },
+ {
+  "addr": "00534170",
+  "lib": "libscf",
+  "name": "subhour",
+  "size": 36,
+  "where": "main"
+ },
+ {
+  "addr": "00534198",
+  "lib": "libscf",
+  "name": "AdjustTime",
+  "size": 140,
+  "where": "main"
+ },
+ {
+  "addr": "00534278",
+  "lib": "libmc",
+  "name": "sceMcInit",
+  "size": 552,
+  "where": "main"
+ },
+ {
+  "addr": "005344a0",
+  "lib": "libmc",
+  "name": "sceMcEnd",
+  "size": 88,
+  "where": "main"
+ },
+ {
+  "addr": "005345c8",
+  "lib": "libmc",
+  "name": "sceMcGetSlotMax",
+  "size": 192,
+  "where": "main"
+ },
+ {
+  "addr": "00534688",
+  "lib": "libmc",
+  "name": "sceMcOpen",
+  "size": 296,
+  "where": "main"
+ },
+ {
+  "addr": "005347b0",
+  "lib": "libmc",
+  "name": "sceMcMkdir",
+  "size": 52,
+  "where": "main"
+ },
+ {
+  "addr": "005347e8",
+  "lib": "libmc",
+  "name": "sceMcClose",
+  "size": 188,
+  "where": "main"
+ },
+ {
+  "addr": "005348a8",
+  "lib": "libmc",
+  "name": "sceMcSeek",
+  "size": 224,
+  "where": "main"
+ },
+ {
+  "addr": "00534988",
+  "lib": "libmc",
+  "name": "mceIntrReadFixAlign",
+  "size": 176,
+  "where": "main"
+ },
+ {
+  "addr": "00534a38",
+  "lib": "libmc",
+  "name": "sceMcRead",
+  "size": 276,
+  "where": "main"
+ },
+ {
+  "addr": "00534b50",
+  "lib": "libmc",
+  "name": "sceMcWrite",
+  "size": 376,
+  "where": "main"
+ },
+ {
+  "addr": "00534cc8",
+  "lib": "libmc",
+  "name": "sceMcSync",
+  "size": 196,
+  "where": "main"
+ },
+ {
+  "addr": "00534d90",
+  "lib": "libmc",
+  "name": "mceGetInfoApdx",
+  "size": 88,
+  "where": "main"
+ },
+ {
+  "addr": "00534de8",
+  "lib": "libmc",
+  "name": "sceMcGetInfo",
+  "size": 380,
+  "where": "main"
+ },
+ {
+  "addr": "00534f68",
+  "lib": "libmc",
+  "name": "sceMcUdCheckNewCard",
+  "size": 112,
+  "where": "main"
+ },
+ {
+  "addr": "00534fd8",
+  "lib": "libmc",
+  "name": "sceMcGetDir",
+  "size": 332,
+  "where": "main"
+ },
+ {
+  "addr": "00535128",
+  "lib": "libmc",
+  "name": "mceStorePwd",
+  "size": 140,
+  "where": "main"
+ },
+ {
+  "addr": "005351b8",
+  "lib": "libmc",
+  "name": "sceMcChdir",
+  "size": 320,
+  "where": "main"
+ },
+ {
+  "addr": "005352f8",
+  "lib": "libmc",
+  "name": "sceMcFormat",
+  "size": 204,
+  "where": "main"
+ },
+ {
+  "addr": "005353c8",
+  "lib": "libmc",
+  "name": "sceMcDelete",
+  "size": 284,
+  "where": "main"
+ },
+ {
+  "addr": "005354e8",
+  "lib": "libmc",
+  "name": "sceMcFlush",
+  "size": 188,
+  "where": "main"
+ },
+ {
+  "addr": "005355a8",
+  "lib": "libmc",
+  "name": "sceMcSetFileInfo",
+  "size": 460,
+  "where": "main"
+ },
+ {
+  "addr": "00535778",
+  "lib": "libmc",
+  "name": "sceMcRename",
+  "size": 348,
+  "where": "main"
+ },
+ {
+  "addr": "005358d8",
+  "lib": "libmc",
+  "name": "sceMcUnformat",
+  "size": 204,
+  "where": "main"
+ },
+ {
+  "addr": "005359a8",
+  "lib": "libmc",
+  "name": "sceMcGetEntSpace",
+  "size": 268,
+  "where": "main"
+ },
+ {
+  "addr": "00535ab8",
+  "lib": "libm",
+  "name": "__ieee754_acos",
+  "size": 1828,
+  "where": "main"
+ },
+ {
+  "addr": "005361e0",
+  "lib": "libm",
+  "name": "__ieee754_atan2",
+  "size": 828,
+  "where": "main"
+ },
+ {
+  "addr": "00536520",
+  "lib": "libm",
+  "name": "__ieee754_rem_pio2",
+  "size": 1464,
+  "where": "main"
+ },
+ {
+  "addr": "00536ad8",
+  "lib": "libm",
+  "name": "__ieee754_sqrt",
+  "size": 796,
+  "where": "main"
+ },
+ {
+  "addr": "00536df8",
+  "lib": "libm",
+  "name": "__ieee754_acosf",
+  "size": 1060,
+  "where": "main"
+ },
+ {
+  "addr": "00537220",
+  "lib": "libm",
+  "name": "__ieee754_asinf",
+  "size": 928,
+  "where": "main"
+ },
+ {
+  "addr": "005375c0",
+  "lib": "libm",
+  "name": "__ieee754_atan2f",
+  "size": 480,
+  "where": "main"
+ },
+ {
+  "addr": "005377a0",
+  "lib": "libm",
+  "name": "__ieee754_logf",
+  "size": 736,
+  "where": "main"
+ },
+ {
+  "addr": "00537a80",
+  "lib": "libm",
+  "name": "__ieee754_log10f",
+  "size": 228,
+  "where": "main"
+ },
+ {
+  "addr": "00537b68",
+  "lib": "libm",
+  "name": "__ieee754_powf",
+  "size": 2016,
+  "where": "main"
+ },
+ {
+  "addr": "00538348",
+  "lib": "libm",
+  "name": "__ieee754_rem_pio2f",
+  "size": 944,
+  "where": "main"
+ },
+ {
+  "addr": "005386f8",
+  "lib": "libm",
+  "name": "__ieee754_sqrtf",
+  "size": 204,
+  "where": "main"
+ },
+ {
+  "addr": "005387c8",
+  "lib": "libm",
+  "name": "__kernel_cos",
+  "size": 724,
+  "where": "main"
+ },
+ {
+  "addr": "00538aa0",
+  "lib": "libm",
+  "name": "__kernel_rem_pio2",
+  "size": 2892,
+  "where": "main"
+ },
+ {
+  "addr": "005395f0",
+  "lib": "libm",
+  "name": "__kernel_sin",
+  "size": 568,
+  "where": "main"
+ },
+ {
+  "addr": "00539828",
+  "lib": "libm",
+  "name": "__kernel_cosf",
+  "size": 336,
+  "where": "main"
+ },
+ {
+  "addr": "00539978",
+  "lib": "libm",
+  "name": "__kernel_rem_pio2f",
+  "size": 2148,
+  "where": "main"
+ },
+ {
+  "addr": "0053a1e0",
+  "lib": "libm",
+  "name": "__kernel_sinf",
+  "size": 260,
+  "where": "main"
+ },
+ {
+  "addr": "0053a2e8",
+  "lib": "libm",
+  "name": "__kernel_tanf",
+  "size": 644,
+  "where": "main"
+ },
+ {
+  "addr": "0053a570",
+  "lib": "libm",
+  "name": "atan",
+  "size": 1224,
+  "where": "main"
+ },
+ {
+  "addr": "0053aa38",
+  "lib": "libm",
+  "name": "copysign",
+  "size": 68,
+  "where": "main",
+  "ambiguous": [
+   "libc:copysign",
+   "libm:copysign"
+  ]
+ },
+ {
+  "addr": "0053aa80",
+  "lib": "libm",
+  "name": "cos",
+  "size": 292,
+  "where": "main"
+ },
+ {
+  "addr": "0053aba8",
+  "lib": "libm",
+  "name": "fabs",
+  "size": 52,
+  "where": "main"
+ },
+ {
+  "addr": "0053abe0",
+  "lib": "libm",
+  "name": "floor",
+  "size": 532,
+  "where": "main"
+ },
+ {
+  "addr": "0053adf8",
+  "lib": "libm",
+  "name": "isinf",
+  "size": 72,
+  "where": "main",
+  "ambiguous": [
+   "libc:isinf",
+   "libm:isinf"
+  ]
+ },
+ {
+  "addr": "0053ae40",
+  "lib": "libm",
+  "name": "isnan",
+  "size": 60,
+  "where": "main",
+  "ambiguous": [
+   "libc:isnan",
+   "libm:isnan"
+  ]
+ },
+ {
+  "addr": "0053ae80",
+  "lib": "libm",
+  "name": "scalbn",
+  "size": 484,
+  "where": "main",
+  "ambiguous": [
+   "libc:scalbn",
+   "libm:scalbn"
+  ]
+ },
+ {
+  "addr": "0053b068",
+  "lib": "libm",
+  "name": "sin",
+  "size": 308,
+  "where": "main"
+ },
+ {
+  "addr": "0053b1a0",
+  "lib": "libm",
+  "name": "atanf",
+  "size": 652,
+  "where": "main"
+ },
+ {
+  "addr": "0053b430",
+  "lib": "libm",
+  "name": "ceilf",
+  "size": 216,
+  "where": "main"
+ },
+ {
+  "addr": "0053b508",
+  "lib": "libm",
+  "name": "copysignf",
+  "size": 60,
+  "where": "main",
+  "ambiguous": [
+   "libc:copysignf",
+   "libm:copysignf"
+  ]
+ },
+ {
+  "addr": "0053b548",
+  "lib": "libm",
+  "name": "cosf",
+  "size": 212,
+  "where": "main"
+ },
+ {
+  "addr": "0053b620",
+  "lib": "libm",
+  "name": "fabsf",
+  "size": 40,
+  "where": "main"
+ },
+ {
+  "addr": "0053b648",
+  "lib": "libm",
+  "name": "floorf",
+  "size": 216,
+  "where": "main"
+ },
+ {
+  "addr": "0053b720",
+  "lib": "libm",
+  "name": "modff",
+  "size": 140,
+  "where": "main",
+  "ambiguous": [
+   "libc:modff",
+   "libm:modff"
+  ]
+ },
+ {
+  "addr": "0053b7b0",
+  "lib": "libm",
+  "name": "scalbnf",
+  "size": 200,
+  "where": "main",
+  "ambiguous": [
+   "libc:scalbnf",
+   "libm:scalbnf"
+  ]
+ },
+ {
+  "addr": "0053b878",
+  "lib": "libm",
+  "name": "sinf",
+  "size": 232,
+  "where": "main"
+ },
+ {
+  "addr": "0053b960",
+  "lib": "libm",
+  "name": "tanf",
+  "size": 120,
+  "where": "main"
+ },
+ {
+  "addr": "0053c330",
+  "lib": "libkernl",
+  "name": "VSync",
+  "size": 144,
+  "where": "main"
+ },
+ {
+  "addr": "0053c3c0",
+  "lib": "libkernl",
+  "name": "VSync2",
+  "size": 164,
+  "where": "main"
+ },
+ {
+  "addr": "0053c468",
+  "lib": "libkernl",
+  "name": "write",
+  "size": 124,
+  "where": "main"
+ },
+ {
+  "addr": "0053c4e8",
+  "lib": "libkernl",
+  "name": "read",
+  "size": 116,
+  "where": "main"
+ },
+ {
+  "addr": "0053c560",
+  "lib": "libkernl",
+  "name": "open",
+  "size": 40,
+  "where": "main",
+  "ambiguous": [
+   "libkernl:open",
+   "libkernl:stat",
+   "libkernl:unlink"
+  ]
+ },
+ {
+  "addr": "0053c5a0",
+  "lib": "libkernl",
+  "name": "sbrk",
+  "size": 172,
+  "where": "main"
+ },
+ {
+  "addr": "0053c678",
+  "lib": "libkernl",
+  "name": "kill",
+  "size": 40,
+  "where": "main"
+ },
+ {
+  "addr": "0053c6a0",
+  "lib": "libkernl",
+  "name": "open",
+  "size": 40,
+  "where": "main",
+  "ambiguous": [
+   "libkernl:open",
+   "libkernl:stat",
+   "libkernl:unlink"
+  ]
+ },
+ {
+  "addr": "0053c6c8",
+  "lib": "libkernl",
+  "name": "open",
+  "size": 40,
+  "where": "main",
+  "ambiguous": [
+   "libkernl:open",
+   "libkernl:stat",
+   "libkernl:unlink"
+  ]
+ },
+ {
+  "addr": "0053c6f0",
+  "lib": "libkernl",
+  "name": "_sceSDC",
+  "size": 164,
+  "where": "main"
+ },
+ {
+  "addr": "0053c798",
+  "lib": "libkernl",
+  "name": "SyncDCache",
+  "size": 124,
+  "where": "main",
+  "ambiguous": [
+   "libkernl:InvalidDCache",
+   "libkernl:SyncDCache"
+  ]
+ },
+ {
+  "addr": "0053c830",
+  "lib": "libkernl",
+  "name": "_sceIDC",
+  "size": 164,
+  "where": "main"
+ },
+ {
+  "addr": "0053c8d8",
+  "lib": "libkernl",
+  "name": "SyncDCache",
+  "size": 124,
+  "where": "main",
+  "ambiguous": [
+   "libkernl:InvalidDCache",
+   "libkernl:SyncDCache"
+  ]
+ },
+ {
+  "addr": "0053c980",
+  "lib": "libkernl",
+  "name": "ReleaseAlarm",
+  "size": 104,
+  "where": "main",
+  "ambiguous": [
+   "libkernl:DisableDmac",
+   "libkernl:DisableIntc",
+   "libkernl:EnableDmac",
+   "libkernl:EnableIntc",
+   "libkernl:ReleaseAlarm"
+  ]
+ },
+ {
+  "addr": "0053c9e8",
+  "lib": "libkernl",
+  "name": "ReleaseAlarm",
+  "size": 104,
+  "where": "main",
+  "ambiguous": [
+   "libkernl:DisableDmac",
+   "libkernl:DisableIntc",
+   "libkernl:EnableDmac",
+   "libkernl:EnableIntc",
+   "libkernl:ReleaseAlarm"
+  ]
+ },
+ {
+  "addr": "0053ca50",
+  "lib": "libkernl",
+  "name": "ReleaseAlarm",
+  "size": 104,
+  "where": "main",
+  "ambiguous": [
+   "libkernl:DisableDmac",
+   "libkernl:DisableIntc",
+   "libkernl:EnableDmac",
+   "libkernl:EnableIntc",
+   "libkernl:ReleaseAlarm"
+  ]
+ },
+ {
+  "addr": "0053cab8",
+  "lib": "libkernl",
+  "name": "ReleaseAlarm",
+  "size": 104,
+  "where": "main",
+  "ambiguous": [
+   "libkernl:DisableDmac",
+   "libkernl:DisableIntc",
+   "libkernl:EnableDmac",
+   "libkernl:EnableIntc",
+   "libkernl:ReleaseAlarm"
+  ]
+ },
+ {
+  "addr": "0053cba0",
+  "lib": "libkernl",
+  "name": "topThread",
+  "size": 216,
+  "where": "main"
+ },
+ {
+  "addr": "0053cc78",
+  "lib": "libkernl",
+  "name": "InitThread",
+  "size": 236,
+  "where": "main"
+ },
+ {
+  "addr": "0053cd68",
+  "lib": "libkernl",
+  "name": "iWakeupThread",
+  "size": 148,
+  "where": "main"
+ },
+ {
+  "addr": "0053ce00",
+  "lib": "libkernl",
+  "name": "iRotateThreadReadyQueue",
+  "size": 124,
+  "where": "main"
+ },
+ {
+  "addr": "0053ce80",
+  "lib": "libkernl",
+  "name": "iSuspendThread",
+  "size": 152,
+  "where": "main"
+ },
+ {
+  "addr": "0053cf18",
+  "lib": "libkernl",
+  "name": "DelayThread",
+  "size": 200,
+  "where": "main"
+ },
+ {
+  "addr": "0053cfe0",
+  "lib": "libkernl",
+  "name": "StartThread",
+  "size": 376,
+  "where": "main"
+ },
+ {
+  "addr": "0053d158",
+  "lib": "libkernl",
+  "name": "_DelayThreadHandler",
+  "size": 40,
+  "where": "main"
+ },
+ {
+  "addr": "0053d180",
+  "lib": "libkernl",
+  "name": "sceDeci2Open",
+  "size": 68,
+  "where": "main"
+ },
+ {
+  "addr": "0053d1c8",
+  "lib": "libkernl",
+  "name": "sceDeci2Close",
+  "size": 36,
+  "where": "main"
+ },
+ {
+  "addr": "0053d1f0",
+  "lib": "libkernl",
+  "name": "sceDeci2ReqSend",
+  "size": 48,
+  "where": "main"
+ },
+ {
+  "addr": "0053d220",
+  "lib": "libkernl",
+  "name": "sceDeci2Poll",
+  "size": 36,
+  "where": "main"
+ },
+ {
+  "addr": "0053d248",
+  "lib": "libkernl",
+  "name": "sceDeci2GrpOpen",
+  "size": 48,
+  "where": "main"
+ },
+ {
+  "addr": "0053d278",
+  "lib": "libkernl",
+  "name": "sceDeci2GrpClose",
+  "size": 36,
+  "where": "main"
+ },
+ {
+  "addr": "0053d2a0",
+  "lib": "libkernl",
+  "name": "sceDeci2ExRecv",
+  "size": 52,
+  "where": "main"
+ },
+ {
+  "addr": "0053d2d8",
+  "lib": "libkernl",
+  "name": "sceDeci2ExSend",
+  "size": 52,
+  "where": "main"
+ },
+ {
+  "addr": "0053d310",
+  "lib": "libkernl",
+  "name": "sceDeci2ExReqSend",
+  "size": 48,
+  "where": "main"
+ },
+ {
+  "addr": "0053d340",
+  "lib": "libkernl",
+  "name": "sceDeci2ExLock",
+  "size": 36,
+  "where": "main"
+ },
+ {
+  "addr": "0053d368",
+  "lib": "libkernl",
+  "name": "sceDeci2ExUnLock",
+  "size": 36,
+  "where": "main"
+ },
+ {
+  "addr": "0053d390",
+  "lib": "libkernl",
+  "name": "kputs",
+  "size": 36,
+  "where": "main"
+ },
+ {
+  "addr": "0053d3e0",
+  "lib": "libkernl",
+  "name": "QueuePeekWriteDone",
+  "size": 60,
+  "where": "main"
+ },
+ {
+  "addr": "0053d420",
+  "lib": "libkernl",
+  "name": "QueuePeekReadDone",
+  "size": 60,
+  "where": "main"
+ },
+ {
+  "addr": "0053d460",
+  "lib": "libkernl",
+  "name": "sceTtyHandler",
+  "size": 404,
+  "where": "main"
+ },
+ {
+  "addr": "0053d5f8",
+  "lib": "libkernl",
+  "name": "sceTtyWrite",
+  "size": 372,
+  "where": "main"
+ },
+ {
+  "addr": "0053d770",
+  "lib": "libkernl",
+  "name": "sceTtyRead",
+  "size": 208,
+  "where": "main"
+ },
+ {
+  "addr": "0053d840",
+  "lib": "libkernl",
+  "name": "sceTtyInit",
+  "size": 188,
+  "where": "main"
+ },
+ {
+  "addr": "0053d900",
+  "lib": "libkernl",
+  "name": "kputchar",
+  "size": 56,
+  "where": "main"
+ },
+ {
+  "addr": "0053d938",
+  "lib": "libkernl",
+  "name": "deci2Putchar",
+  "size": 176,
+  "where": "main"
+ },
+ {
+  "addr": "0053d9e8",
+  "lib": "libkernl",
+  "name": "serialPutchar",
+  "size": 52,
+  "where": "main"
+ },
+ {
+  "addr": "0053da20",
+  "lib": "libkernl",
+  "name": "ftoi",
+  "size": 144,
+  "where": "main"
+ },
+ {
+  "addr": "0053dab0",
+  "lib": "libkernl",
+  "name": "printfloat",
+  "size": 472,
+  "where": "main"
+ },
+ {
+  "addr": "0053dc88",
+  "lib": "libkernl",
+  "name": "_sceSnprintf",
+  "size": 3348,
+  "where": "main"
+ },
+ {
+  "addr": "0053e9a0",
+  "lib": "libkernl",
+  "name": "snprintf_char",
+  "size": 88,
+  "where": "main"
+ },
+ {
+  "addr": "0053e9f8",
+  "lib": "libkernl",
+  "name": "printf_char",
+  "size": 40,
+  "where": "main",
+  "ambiguous": [
+   "libkernl:kprintf_char",
+   "libkernl:printf_char"
+  ]
+ },
+ {
+  "addr": "0053ea20",
+  "lib": "libkernl",
+  "name": "printf_char",
+  "size": 40,
+  "where": "main",
+  "ambiguous": [
+   "libkernl:kprintf_char",
+   "libkernl:printf_char"
+  ]
+ },
+ {
+  "addr": "0053ea48",
+  "lib": "libkernl",
+  "name": "_sceSnprintf_pf",
+  "size": 76,
+  "where": "main"
+ },
+ {
+  "addr": "0053ea98",
+  "lib": "libkernl",
+  "name": "sceVsnprintf",
+  "size": 56,
+  "where": "main"
+ },
+ {
+  "addr": "0053ead0",
+  "lib": "libkernl",
+  "name": "sceSnprintf",
+  "size": 72,
+  "where": "main"
+ },
+ {
+  "addr": "0053eb18",
+  "lib": "libkernl",
+  "name": "sceVprintf",
+  "size": 112,
+  "where": "main"
+ },
+ {
+  "addr": "0053eb88",
+  "lib": "libkernl",
+  "name": "kprintf",
+  "size": 128,
+  "where": "main",
+  "ambiguous": [
+   "libkernl:kprintf",
+   "libkernl:scePrintf"
+  ]
+ },
+ {
+  "addr": "0053ec08",
+  "lib": "libkernl",
+  "name": "kprintf",
+  "size": 128,
+  "where": "main",
+  "ambiguous": [
+   "libkernl:kprintf",
+   "libkernl:scePrintf"
+  ]
+ },
+ {
+  "addr": "0053ed00",
+  "lib": "libkernl",
+  "name": "sceSifInitCmd",
+  "size": 640,
+  "where": "main"
+ },
+ {
+  "addr": "0053ef80",
+  "lib": "libkernl",
+  "name": "sceSifExitCmd",
+  "size": 52,
+  "where": "main"
+ },
+ {
+  "addr": "0053efe8",
+  "lib": "libkernl",
+  "name": "sceSifAddCmdHandler",
+  "size": 120,
+  "where": "main"
+ },
+ {
+  "addr": "0053f060",
+  "lib": "libkernl",
+  "name": "sceSifRemoveCmdHandler",
+  "size": 76,
+  "where": "main"
+ },
+ {
+  "addr": "0053f0b0",
+  "lib": "libkernl",
+  "name": "_sceSifSendCmd",
+  "size": 308,
+  "where": "main"
+ },
+ {
+  "addr": "0053f1e8",
+  "lib": "libkernl",
+  "name": "sceSifSendCmd",
+  "size": 60,
+  "where": "main"
+ },
+ {
+  "addr": "0053f228",
+  "lib": "libkernl",
+  "name": "isceSifSendCmd",
+  "size": 60,
+  "where": "main"
+ },
+ {
+  "addr": "0053f268",
+  "lib": "libkernl",
+  "name": "_sceSifCmdIntrHdlr",
+  "size": 328,
+  "where": "main"
+ },
+ {
+  "addr": "0053f3b0",
+  "lib": "libkernl",
+  "name": "sceSifWriteBackDCache",
+  "size": 176,
+  "where": "main"
+ },
+ {
+  "addr": "0053f460",
+  "lib": "libkernl",
+  "name": "sceSifInitRpc",
+  "size": 412,
+  "where": "main"
+ },
+ {
+  "addr": "0053f628",
+  "lib": "libkernl",
+  "name": "_sceRpcGetPacket",
+  "size": 168,
+  "where": "main",
+  "ambiguous": [
+   "libkernl:_sceRpcGetPacket",
+   "libmrpc:_sceRpcGetPacket"
+  ]
+ },
+ {
+  "addr": "0053f6f0",
+  "lib": "libkernl",
+  "name": "_sceRpcGetFPacket",
+  "size": 48,
+  "where": "main"
+ },
+ {
+  "addr": "0053f720",
+  "lib": "libkernl",
+  "name": "_sceRpcGetFPacket2",
+  "size": 64,
+  "where": "main"
+ },
+ {
+  "addr": "0053f760",
+  "lib": "libkernl",
+  "name": "_request_end",
+  "size": 204,
+  "where": "main"
+ },
+ {
+  "addr": "0053f830",
+  "lib": "libkernl",
+  "name": "_alarm_rdata",
+  "size": 64,
+  "where": "main"
+ },
+ {
+  "addr": "0053f870",
+  "lib": "libkernl",
+  "name": "_request_rdata",
+  "size": 208,
+  "where": "main"
+ },
+ {
+  "addr": "0053f940",
+  "lib": "libkernl",
+  "name": "sceSifGetOtherData",
+  "size": 356,
+  "where": "main"
+ },
+ {
+  "addr": "0053faa8",
+  "lib": "libkernl",
+  "name": "_search_svdata",
+  "size": 76,
+  "where": "main"
+ },
+ {
+  "addr": "0053faf8",
+  "lib": "libkernl",
+  "name": "_alarm_bind",
+  "size": 64,
+  "where": "main"
+ },
+ {
+  "addr": "0053fb38",
+  "lib": "libkernl",
+  "name": "_request_bind",
+  "size": 204,
+  "where": "main"
+ },
+ {
+  "addr": "0053fc08",
+  "lib": "libkernl",
+  "name": "sceSifBindRpc",
+  "size": 332,
+  "where": "main"
+ },
+ {
+  "addr": "0053fd58",
+  "lib": "libkernl",
+  "name": "_request_call",
+  "size": 140,
+  "where": "main"
+ },
+ {
+  "addr": "0053fde8",
+  "lib": "libkernl",
+  "name": "sceSifCallRpc",
+  "size": 512,
+  "where": "main"
+ },
+ {
+  "addr": "0053ffe8",
+  "lib": "libkernl",
+  "name": "sceSifCheckStatRpc",
+  "size": 60,
+  "where": "main"
+ },
+ {
+  "addr": "00540028",
+  "lib": "libkernl",
+  "name": "sceSifSetRpcQueue",
+  "size": 148,
+  "where": "main"
+ },
+ {
+  "addr": "00540228",
+  "lib": "libkernl",
+  "name": "sceSifRemoveRpcQueue",
+  "size": 144,
+  "where": "main"
+ },
+ {
+  "addr": "005402b8",
+  "lib": "libkernl",
+  "name": "sceSifGetNextRequest",
+  "size": 88,
+  "where": "main"
+ },
+ {
+  "addr": "00540310",
+  "lib": "libkernl",
+  "name": "sceSifExecRequest",
+  "size": 452,
+  "where": "main"
+ },
+ {
+  "addr": "005404d8",
+  "lib": "libkernl",
+  "name": "sceSifRpcLoop",
+  "size": 64,
+  "where": "main"
+ },
+ {
+  "addr": "00540518",
+  "lib": "libkernl",
+  "name": "_sceFsIobSemaMK",
+  "size": 112,
+  "where": "main"
+ },
+ {
+  "addr": "00540588",
+  "lib": "libkernl",
+  "name": "use_iob_cnt",
+  "size": 124,
+  "where": "main"
+ },
+ {
+  "addr": "00540608",
+  "lib": "libkernl",
+  "name": "new_iob",
+  "size": 136,
+  "where": "main"
+ },
+ {
+  "addr": "00540690",
+  "lib": "libkernl",
+  "name": "sceFsSifCallRpc",
+  "size": 236,
+  "where": "main"
+ },
+ {
+  "addr": "00540780",
+  "lib": "libkernl",
+  "name": "get_iob",
+  "size": 108,
+  "where": "main"
+ },
+ {
+  "addr": "005407f0",
+  "lib": "libkernl",
+  "name": "_sceFs_Rcv_Intr",
+  "size": 948,
+  "where": "main"
+ },
+ {
+  "addr": "00540ba8",
+  "lib": "libkernl",
+  "name": "_sceFsSemInit",
+  "size": 84,
+  "where": "main"
+ },
+ {
+  "addr": "00540c00",
+  "lib": "libkernl",
+  "name": "_sceFsWaitS",
+  "size": 44,
+  "where": "main"
+ },
+ {
+  "addr": "00540ce0",
+  "lib": "libkernl",
+  "name": "_sceFs_Poff_Intr",
+  "size": 68,
+  "where": "main"
+ },
+ {
+  "addr": "00540d28",
+  "lib": "libkernl",
+  "name": "sceFsInit",
+  "size": 520,
+  "where": "main"
+ },
+ {
+  "addr": "00540f30",
+  "lib": "libkernl",
+  "name": "_fs_version",
+  "size": 140,
+  "where": "main",
+  "ambiguous": [
+   "libkernl:_fs_version",
+   "libkernl:_lf_version"
+  ]
+ },
+ {
+  "addr": "00540fc0",
+  "lib": "libkernl",
+  "name": "sceFsReset",
+  "size": 52,
+  "where": "main"
+ },
+ {
+  "addr": "00540ff8",
+  "lib": "libkernl",
+  "name": "sceFsSetIopBuf",
+  "size": 320,
+  "where": "main"
+ },
+ {
+  "addr": "00541138",
+  "lib": "libkernl",
+  "name": "sceFsSetIopPrio",
+  "size": 240,
+  "where": "main"
+ },
+ {
+  "addr": "00541228",
+  "lib": "libkernl",
+  "name": "sceOpen",
+  "size": 656,
+  "where": "main"
+ },
+ {
+  "addr": "005414b8",
+  "lib": "libkernl",
+  "name": "sceClose",
+  "size": 376,
+  "where": "main"
+ },
+ {
+  "addr": "00541630",
+  "lib": "libkernl",
+  "name": "sceLseek",
+  "size": 572,
+  "where": "main"
+ },
+ {
+  "addr": "00541870",
+  "lib": "libkernl",
+  "name": "sceRead",
+  "size": 620,
+  "where": "main"
+ },
+ {
+  "addr": "00541ae0",
+  "lib": "libkernl",
+  "name": "sceWrite",
+  "size": 704,
+  "where": "main"
+ },
+ {
+  "addr": "00541da0",
+  "lib": "libkernl",
+  "name": "sceIoctl",
+  "size": 904,
+  "where": "main"
+ },
+ {
+  "addr": "00542128",
+  "lib": "libkernl",
+  "name": "sceIoctl2",
+  "size": 488,
+  "where": "main"
+ },
+ {
+  "addr": "00542310",
+  "lib": "libkernl",
+  "name": "_sceCallCode",
+  "size": 432,
+  "where": "main"
+ },
+ {
+  "addr": "005424e0",
+  "lib": "libkernl",
+  "name": "sceMkdir",
+  "size": 440,
+  "where": "main"
+ },
+ {
+  "addr": "005426b8",
+  "lib": "libkernl",
+  "name": "sceFormat",
+  "size": 640,
+  "where": "main"
+ },
+ {
+  "addr": "00542938",
+  "lib": "libkernl",
+  "name": "sceAddDrv",
+  "size": 300,
+  "where": "main"
+ },
+ {
+  "addr": "00542a88",
+  "lib": "libkernl",
+  "name": "sceDopen",
+  "size": 200,
+  "where": "main"
+ },
+ {
+  "addr": "00542b50",
+  "lib": "libkernl",
+  "name": "sceDclose",
+  "size": 356,
+  "where": "main"
+ },
+ {
+  "addr": "00542cb8",
+  "lib": "libkernl",
+  "name": "sceDread",
+  "size": 340,
+  "where": "main"
+ },
+ {
+  "addr": "00542e10",
+  "lib": "libkernl",
+  "name": "sceGetstat",
+  "size": 436,
+  "where": "main"
+ },
+ {
+  "addr": "00542fc8",
+  "lib": "libkernl",
+  "name": "sceChstat",
+  "size": 588,
+  "where": "main"
+ },
+ {
+  "addr": "00543218",
+  "lib": "libkernl",
+  "name": "sceRename",
+  "size": 520,
+  "where": "main"
+ },
+ {
+  "addr": "00543440",
+  "lib": "libkernl",
+  "name": "sceSync",
+  "size": 428,
+  "where": "main"
+ },
+ {
+  "addr": "005435f0",
+  "lib": "libkernl",
+  "name": "sceMount",
+  "size": 640,
+  "where": "main"
+ },
+ {
+  "addr": "00543890",
+  "lib": "libkernl",
+  "name": "sceLseek64",
+  "size": 572,
+  "where": "main"
+ },
+ {
+  "addr": "00543ad0",
+  "lib": "libkernl",
+  "name": "sceDevctl",
+  "size": 680,
+  "where": "main"
+ },
+ {
+  "addr": "00543d78",
+  "lib": "libkernl",
+  "name": "sceSymlink",
+  "size": 504,
+  "where": "main"
+ },
+ {
+  "addr": "00543f70",
+  "lib": "libkernl",
+  "name": "sceReadlink",
+  "size": 480,
+  "where": "main"
+ },
+ {
+  "addr": "00544150",
+  "lib": "libkernl",
+  "name": "sceSifInitIopHeap",
+  "size": 136,
+  "where": "main"
+ },
+ {
+  "addr": "005441d8",
+  "lib": "libkernl",
+  "name": "sceSifAllocIopHeap",
+  "size": 112,
+  "where": "main"
+ },
+ {
+  "addr": "00544248",
+  "lib": "libkernl",
+  "name": "sceSifAllocSysMemory",
+  "size": 128,
+  "where": "main"
+ },
+ {
+  "addr": "005442c8",
+  "lib": "libkernl",
+  "name": "sceSifFreeSysMemory",
+  "size": 120,
+  "where": "main",
+  "ambiguous": [
+   "libkernl:sceSifFreeIopHeap",
+   "libkernl:sceSifFreeSysMemory"
+  ]
+ },
+ {
+  "addr": "00544360",
+  "lib": "libkernl",
+  "name": "sceSifLoadIopHeap",
+  "size": 240,
+  "where": "main"
+ },
+ {
+  "addr": "00544450",
+  "lib": "libkernl",
+  "name": "sceSifQueryMemSize",
+  "size": 112,
+  "where": "main"
+ },
+ {
+  "addr": "005444c0",
+  "lib": "libkernl",
+  "name": "sceSifQueryMaxFreeMemSize",
+  "size": 112,
+  "where": "main"
+ },
+ {
+  "addr": "00544530",
+  "lib": "libkernl",
+  "name": "sceSifQueryTotalFreeMemSize",
+  "size": 112,
+  "where": "main"
+ },
+ {
+  "addr": "005445a0",
+  "lib": "libkernl",
+  "name": "sceSifQueryBlockTopAddress",
+  "size": 124,
+  "where": "main"
+ },
+ {
+  "addr": "00544620",
+  "lib": "libkernl",
+  "name": "sceSifQueryBlockSize",
+  "size": 124,
+  "where": "main"
+ },
+ {
+  "addr": "005446a0",
+  "lib": "libkernl",
+  "name": "_lf_bind",
+  "size": 256,
+  "where": "main"
+ },
+ {
+  "addr": "005447a0",
+  "lib": "libkernl",
+  "name": "_fs_version",
+  "size": 140,
+  "where": "main",
+  "ambiguous": [
+   "libkernl:_fs_version",
+   "libkernl:_lf_version"
+  ]
+ },
+ {
+  "addr": "00544830",
+  "lib": "libkernl",
+  "name": "sceSifLoadFileReset",
+  "size": 56,
+  "where": "main"
+ },
+ {
+  "addr": "00544868",
+  "lib": "libkernl",
+  "name": "_sceSifLoadModuleBuffer",
+  "size": 520,
+  "where": "main"
+ },
+ {
+  "addr": "00544a70",
+  "lib": "libkernl",
+  "name": "sceSifStopModule",
+  "size": 520,
+  "where": "main"
+ },
+ {
+  "addr": "00544c78",
+  "lib": "libkernl",
+  "name": "sceSifUnloadModule",
+  "size": 144,
+  "where": "main"
+ },
+ {
+  "addr": "00544d08",
+  "lib": "libkernl",
+  "name": "sceSifSearchModuleByName",
+  "size": 160,
+  "where": "main"
+ },
+ {
+  "addr": "00544da8",
+  "lib": "libkernl",
+  "name": "sceSifSearchModuleByAddress",
+  "size": 144,
+  "where": "main"
+ },
+ {
+  "addr": "00544e78",
+  "lib": "libkernl",
+  "name": "_sceSifLoadModule",
+  "size": 548,
+  "where": "main"
+ },
+ {
+  "addr": "005450e0",
+  "lib": "libkernl",
+  "name": "_sceSifLoadElfPart",
+  "size": 260,
+  "where": "main"
+ },
+ {
+  "addr": "00545208",
+  "lib": "libkernl",
+  "name": "sceSifLoadElf",
+  "size": 40,
+  "where": "main"
+ },
+ {
+  "addr": "00545230",
+  "lib": "libkernl",
+  "name": "sceSifGetIopAddr",
+  "size": 236,
+  "where": "main"
+ },
+ {
+  "addr": "00545320",
+  "lib": "libkernl",
+  "name": "sceSifSetIopAddr",
+  "size": 220,
+  "where": "main"
+ },
+ {
+  "addr": "00545400",
+  "lib": "libkernl",
+  "name": "sceSifResetIop",
+  "size": 340,
+  "where": "main"
+ },
+ {
+  "addr": "00545558",
+  "lib": "libkernl",
+  "name": "sceSifIsAliveIop",
+  "size": 40,
+  "where": "main"
+ },
+ {
+  "addr": "00545580",
+  "lib": "libkernl",
+  "name": "sceSifSyncIop",
+  "size": 80,
+  "where": "main"
+ },
+ {
+  "addr": "005455d0",
+  "lib": "libkernl",
+  "name": "sceSifRebootIop",
+  "size": 272,
+  "where": "main"
+ },
+ {
+  "addr": "005456e0",
+  "lib": "libkernl",
+  "name": "SetTLBHandler",
+  "size": 96,
+  "where": "main"
+ },
+ {
+  "addr": "00545740",
+  "lib": "libkernl",
+  "name": "SetDebugHandler",
+  "size": 132,
+  "where": "main"
+ },
+ {
+  "addr": "005457d8",
+  "lib": "libkernl",
+  "name": "kCopy",
+  "size": 56,
+  "where": "main"
+ },
+ {
+  "addr": "00545830",
+  "lib": "libkernl",
+  "name": "InitTLBFunctions",
+  "size": 196,
+  "where": "main"
+ },
+ {
+  "addr": "00545928",
+  "lib": "libkernl",
+  "name": "SetTLBEntry",
+  "size": 48,
+  "where": "main"
+ },
+ {
+  "addr": "005459b8",
+  "lib": "libkernl",
+  "name": "InitTLB",
+  "size": 64,
+  "where": "main"
+ },
+ {
+  "addr": "005459f8",
+  "lib": "libkernl",
+  "name": "InitTLB32MB",
+  "size": 500,
+  "where": "main"
+ },
+ {
+  "addr": "00545c00",
+  "lib": "libkernl",
+  "name": "_kTLBException",
+  "size": 284,
+  "where": "main"
+ },
+ {
+  "addr": "00545f60",
+  "lib": "libkernl",
+  "name": "DIntr",
+  "size": 80,
+  "where": "main"
+ },
+ {
+  "addr": "00545fc8",
+  "lib": "libkernl",
+  "name": "supplement_crt0",
+  "size": 96,
+  "where": "main"
+ },
+ {
+  "addr": "00546048",
+  "lib": "libkernl",
+  "name": "kCopy",
+  "size": 56,
+  "where": "main"
+ },
+ {
+  "addr": "00546080",
+  "lib": "libkernl",
+  "name": "kFindAddress",
+  "size": 64,
+  "where": "main"
+ },
+ {
+  "addr": "005460d0",
+  "lib": "libkernl",
+  "name": "GetSystemCallEntry",
+  "size": 52,
+  "where": "main"
+ },
+ {
+  "addr": "00546108",
+  "lib": "libkernl",
+  "name": "InitSystemCallTableAddress",
+  "size": 252,
+  "where": "main"
+ },
+ {
+  "addr": "00546218",
+  "lib": "libkernl",
+  "name": "_InitSys",
+  "size": 84,
+  "where": "main"
+ },
+ {
+  "addr": "00546290",
+  "lib": "libkernl",
+  "name": "kCopy",
+  "size": 56,
+  "where": "main"
+ },
+ {
+  "addr": "005462d8",
+  "lib": "libkernl",
+  "name": "PatchIsNeeded",
+  "size": 104,
+  "where": "main"
+ },
+ {
+  "addr": "00546340",
+  "lib": "libkernl",
+  "name": "InitExecPS2",
+  "size": 172,
+  "where": "main"
+ },
+ {
+  "addr": "00546400",
+  "lib": "libkernl",
+  "name": "kCopy",
+  "size": 48,
+  "where": "main"
+ },
+ {
+  "addr": "00546440",
+  "lib": "libkernl",
+  "name": "SetArg",
+  "size": 280,
+  "where": "main"
+ },
+ {
+  "addr": "005465d0",
+  "lib": "libkernl",
+  "name": "LoadExecPS2",
+  "size": 72,
+  "where": "main"
+ },
+ {
+  "addr": "00546618",
+  "lib": "libkernl",
+  "name": "Exit",
+  "size": 40,
+  "where": "main",
+  "ambiguous": [
+   "libeenet:wait_delete_semafore",
+   "libhttps:sk_pop_free",
+   "libkernl:Exit"
+  ]
+ },
+ {
+  "addr": "005466b0",
+  "lib": "libkernl",
+  "name": "kCopy",
+  "size": 56,
+  "where": "main"
+ },
+ {
+  "addr": "005466f8",
+  "lib": "libkernl",
+  "name": "InitAlarm",
+  "size": 212,
+  "where": "main"
+ },
+ {
+  "addr": "005467d0",
+  "lib": "libkernl",
+  "name": "SetT2",
+  "size": 112,
+  "where": "main"
+ },
+ {
+  "addr": "00546870",
+  "lib": "libkernl",
+  "name": "InitTimer",
+  "size": 340,
+  "where": "main"
+ },
+ {
+  "addr": "005469c8",
+  "lib": "libkernl",
+  "name": "EndTimer",
+  "size": 184,
+  "where": "main"
+ },
+ {
+  "addr": "00546a80",
+  "lib": "libkernl",
+  "name": "GetTimerPreScaleFactor",
+  "size": 44,
+  "where": "main"
+ },
+ {
+  "addr": "00546ab0",
+  "lib": "libkernl",
+  "name": "StartTimerSystemTime",
+  "size": 144,
+  "where": "main"
+ },
+ {
+  "addr": "00546b40",
+  "lib": "libkernl",
+  "name": "StopTimerSystemTime",
+  "size": 124,
+  "where": "main"
+ },
+ {
+  "addr": "00546bc0",
+  "lib": "libkernl",
+  "name": "SetNextComp",
+  "size": 400,
+  "where": "main"
+ },
+ {
+  "addr": "00546d50",
+  "lib": "libkernl",
+  "name": "InsertAlarm",
+  "size": 132,
+  "where": "main"
+ },
+ {
+  "addr": "00546dd8",
+  "lib": "libkernl",
+  "name": "UnlinkAlarm",
+  "size": 56,
+  "where": "main"
+ },
+ {
+  "addr": "00546e10",
+  "lib": "libkernl",
+  "name": "cbTimerHandler",
+  "size": 676,
+  "where": "main"
+ },
+ {
+  "addr": "005470b8",
+  "lib": "libkernl",
+  "name": "iGetTimerSystemTime",
+  "size": 76,
+  "where": "main"
+ },
+ {
+  "addr": "00547108",
+  "lib": "libkernl",
+  "name": "GetTimerSystemTime",
+  "size": 124,
+  "where": "main"
+ },
+ {
+  "addr": "00547188",
+  "lib": "libkernl",
+  "name": "iAllocTimerCounter",
+  "size": 112,
+  "where": "main"
+ },
+ {
+  "addr": "005471f8",
+  "lib": "libkernl",
+  "name": "AllocTimerCounter",
+  "size": 72,
+  "where": "main"
+ },
+ {
+  "addr": "00547240",
+  "lib": "libkernl",
+  "name": "iFreeTimerCounter",
+  "size": 160,
+  "where": "main"
+ },
+ {
+  "addr": "005472e0",
+  "lib": "libkernl",
+  "name": "FreeTimerCounter",
+  "size": 76,
+  "where": "main",
+  "ambiguous": [
+   "libkernl:FreeTimerCounter",
+   "libkernl:GetTimerBaseTime",
+   "libkernl:GetTimerCount",
+   "libkernl:StartTimerCounter",
+   "libkernl:StopTimerCounter"
+  ]
+ },
+ {
+  "addr": "00547330",
+  "lib": "libkernl",
+  "name": "iGetTimerUsedUnusedCounters",
+  "size": 80,
+  "where": "main"
+ },
+ {
+  "addr": "00547380",
+  "lib": "libkernl",
+  "name": "GetTimerUsedUnusedCounters",
+  "size": 92,
+  "where": "main"
+ },
+ {
+  "addr": "005473e0",
+  "lib": "libkernl",
+  "name": "iStartTimerCounter",
+  "size": 172,
+  "where": "main"
+ },
+ {
+  "addr": "00547490",
+  "lib": "libkernl",
+  "name": "FreeTimerCounter",
+  "size": 76,
+  "where": "main",
+  "ambiguous": [
+   "libkernl:FreeTimerCounter",
+   "libkernl:GetTimerBaseTime",
+   "libkernl:GetTimerCount",
+   "libkernl:StartTimerCounter",
+   "libkernl:StopTimerCounter"
+  ]
+ },
+ {
+  "addr": "005474e0",
+  "lib": "libkernl",
+  "name": "iStopTimerCounter",
+  "size": 196,
+  "where": "main"
+ },
+ {
+  "addr": "005475a8",
+  "lib": "libkernl",
+  "name": "FreeTimerCounter",
+  "size": 76,
+  "where": "main",
+  "ambiguous": [
+   "libkernl:FreeTimerCounter",
+   "libkernl:GetTimerBaseTime",
+   "libkernl:GetTimerCount",
+   "libkernl:StartTimerCounter",
+   "libkernl:StopTimerCounter"
+  ]
+ },
+ {
+  "addr": "005475f8",
+  "lib": "libkernl",
+  "name": "SetTimerCount",
+  "size": 204,
+  "where": "main"
+ },
+ {
+  "addr": "005476c8",
+  "lib": "libkernl",
+  "name": "iGetTimerBaseTime",
+  "size": 72,
+  "where": "main",
+  "ambiguous": [
+   "libkernl:iGetTimerBaseTime",
+   "libtimer:isceTimerGetBaseTime"
+  ]
+ },
+ {
+  "addr": "00547710",
+  "lib": "libkernl",
+  "name": "FreeTimerCounter",
+  "size": 76,
+  "where": "main",
+  "ambiguous": [
+   "libkernl:FreeTimerCounter",
+   "libkernl:GetTimerBaseTime",
+   "libkernl:GetTimerCount",
+   "libkernl:StartTimerCounter",
+   "libkernl:StopTimerCounter"
+  ]
+ },
+ {
+  "addr": "00547760",
+  "lib": "libkernl",
+  "name": "iGetTimerCount",
+  "size": 108,
+  "where": "main"
+ },
+ {
+  "addr": "005477d0",
+  "lib": "libkernl",
+  "name": "FreeTimerCounter",
+  "size": 76,
+  "where": "main",
+  "ambiguous": [
+   "libkernl:FreeTimerCounter",
+   "libkernl:GetTimerBaseTime",
+   "libkernl:GetTimerCount",
+   "libkernl:StartTimerCounter",
+   "libkernl:StopTimerCounter"
+  ]
+ },
+ {
+  "addr": "00547820",
+  "lib": "libkernl",
+  "name": "iSetTimerHandler",
+  "size": 244,
+  "where": "main"
+ },
+ {
+  "addr": "00547918",
+  "lib": "libkernl",
+  "name": "SetTimerHandler",
+  "size": 124,
+  "where": "main"
+ },
+ {
+  "addr": "00547998",
+  "lib": "libkernl",
+  "name": "TimerBusClock2USec",
+  "size": 168,
+  "where": "main",
+  "ambiguous": [
+   "libkernl:TimerBusClock2USec",
+   "libtimer:sceTimerBusClock2USec"
+  ]
+ },
+ {
+  "addr": "00547a40",
+  "lib": "libkernl",
+  "name": "TimerUSec2BusClock",
+  "size": 112,
+  "where": "main",
+  "ambiguous": [
+   "libkernl:TimerUSec2BusClock",
+   "libtimer:sceTimerUSec2BusClock"
+  ]
+ },
+ {
+  "addr": "00547ab0",
+  "lib": "libkernl",
+  "name": "TimerBusClock2Freq",
+  "size": 84,
+  "where": "main",
+  "ambiguous": [
+   "libkernl:TimerBusClock2Freq",
+   "libtimer:sceTimerBusClock2Freq"
+  ]
+ },
+ {
+  "addr": "00547b08",
+  "lib": "libkernl",
+  "name": "TimerFreq2BusClock",
+  "size": 52,
+  "where": "main",
+  "ambiguous": [
+   "libkernl:TimerFreq2BusClock",
+   "libtimer:sceTimerFreq2BusClock"
+  ]
+ },
+ {
+  "addr": "00547b40",
+  "lib": "libkernl",
+  "name": "_InitAlarm",
+  "size": 76,
+  "where": "main",
+  "ambiguous": [
+   "libkernl:_InitAlarm",
+   "libtimer:_sceTimerAlarmInit"
+  ]
+ },
+ {
+  "addr": "00547b90",
+  "lib": "libkernl",
+  "name": "AlarmHandler",
+  "size": 92,
+  "where": "main",
+  "ambiguous": [
+   "libkernl:AlarmHandler",
+   "libtimer:AlarmHandler"
+  ]
+ },
+ {
+  "addr": "00547bf0",
+  "lib": "libkernl",
+  "name": "SetTimerAlarm",
+  "size": 300,
+  "where": "main"
+ },
+ {
+  "addr": "00547d20",
+  "lib": "libkernl",
+  "name": "iSetTimerAlarm",
+  "size": 240,
+  "where": "main"
+ },
+ {
+  "addr": "00547e10",
+  "lib": "libkernl",
+  "name": "ReleaseTimerAlarm",
+  "size": 168,
+  "where": "main"
+ },
+ {
+  "addr": "00547eb8",
+  "lib": "libkernl",
+  "name": "iReleaseTimerAlarm",
+  "size": 120,
+  "where": "main"
+ },
+ {
+  "addr": "00547fd8",
+  "lib": "libkernl",
+  "name": "sceSifAddRebootNotifyHandler",
+  "size": 184,
+  "where": "main"
+ },
+ {
+  "addr": "00548090",
+  "lib": "libkernl",
+  "name": "sceSifRemoveRebootNotifyHandler",
+  "size": 84,
+  "where": "main"
+ },
+ {
+  "addr": "005480e8",
+  "lib": "libkernl",
+  "name": "sceSifExecNotifyHandler",
+  "size": 168,
+  "where": "main"
+ },
+ {
+  "addr": "00548190",
+  "lib": "libgraph",
+  "name": "sceGsResetGraph",
+  "size": 400,
+  "where": "main"
+ },
+ {
+  "addr": "00548330",
+  "lib": "libgraph",
+  "name": "sceGsResetPath",
+  "size": 104,
+  "where": "main"
+ },
+ {
+  "addr": "00548398",
+  "lib": "libgraph",
+  "name": "checkModelVersion",
+  "size": 160,
+  "where": "main"
+ },
+ {
+  "addr": "00548448",
+  "lib": "libgraph",
+  "name": "sceGsSetDefDispEnv",
+  "size": 884,
+  "where": "main"
+ },
+ {
+  "addr": "005487c0",
+  "lib": "libgraph",
+  "name": "sceGsPutDispEnv",
+  "size": 188,
+  "where": "main"
+ },
+ {
+  "addr": "00548880",
+  "lib": "libgraph",
+  "name": "sceGszbufaddr",
+  "size": 200,
+  "where": "main"
+ },
+ {
+  "addr": "00548948",
+  "lib": "libgraph",
+  "name": "sceGsSetDefDrawEnv",
+  "size": 484,
+  "where": "main"
+ },
+ {
+  "addr": "00548b30",
+  "lib": "libgraph",
+  "name": "sceGsSetDefClear",
+  "size": 260,
+  "where": "main"
+ },
+ {
+  "addr": "00548c38",
+  "lib": "libgraph",
+  "name": "sceGsPutDrawEnv",
+  "size": 232,
+  "where": "main"
+ },
+ {
+  "addr": "00548d20",
+  "lib": "libgraph",
+  "name": "sceGsSetDefDBuff",
+  "size": 664,
+  "where": "main"
+ },
+ {
+  "addr": "00548fb8",
+  "lib": "libgraph",
+  "name": "sceGsSwapDBuff",
+  "size": 92,
+  "where": "main"
+ },
+ {
+  "addr": "00549018",
+  "lib": "libgraph",
+  "name": "sceGsSyncV",
+  "size": 148,
+  "where": "main"
+ },
+ {
+  "addr": "005490b0",
+  "lib": "libgraph",
+  "name": "sceGsSyncPath",
+  "size": 788,
+  "where": "main"
+ },
+ {
+  "addr": "005493c8",
+  "lib": "libgraph",
+  "name": "sceGsSetDefLoadImage",
+  "size": 484,
+  "where": "main"
+ },
+ {
+  "addr": "005495b0",
+  "lib": "libgraph",
+  "name": "sceGsSetDefStoreImage",
+  "size": 320,
+  "where": "main"
+ },
+ {
+  "addr": "005496f0",
+  "lib": "libgraph",
+  "name": "sceGsExecLoadImage",
+  "size": 380,
+  "where": "main"
+ },
+ {
+  "addr": "00549870",
+  "lib": "libgraph",
+  "name": "sceGsExecStoreImage",
+  "size": 1676,
+  "where": "main"
+ },
+ {
+  "addr": "00549f00",
+  "lib": "libgraph",
+  "name": "sceGsSetHalfOffset",
+  "size": 136,
+  "where": "main",
+  "ambiguous": [
+   "libgraph:sceGsSetHalfOffset",
+   "libgraph:sceGsSetHalfOffset2"
+  ]
+ },
+ {
+  "addr": "00549f88",
+  "lib": "libgraph",
+  "name": "sceGsSetDefDrawEnv2",
+  "size": 480,
+  "where": "main"
+ },
+ {
+  "addr": "0054a168",
+  "lib": "libgraph",
+  "name": "sceGsSwapDBuffDc",
+  "size": 92,
+  "where": "main"
+ },
+ {
+  "addr": "0054a1c8",
+  "lib": "libdma",
+  "name": "WaitDma",
+  "size": 112,
+  "where": "main"
+ },
+ {
+  "addr": "0054a238",
+  "lib": "libdma",
+  "name": "WatchDma",
+  "size": 132,
+  "where": "main"
+ },
+ {
+  "addr": "0054a2c0",
+  "lib": "libdma",
+  "name": "CheckAddress",
+  "size": 40,
+  "where": "main"
+ },
+ {
+  "addr": "0054a2e8",
+  "lib": "libdma",
+  "name": "memclr",
+  "size": 52,
+  "where": "main"
+ },
+ {
+  "addr": "0054a320",
+  "lib": "libdma",
+  "name": "sceDmaGetChan",
+  "size": 40,
+  "where": "main"
+ },
+ {
+  "addr": "0054a348",
+  "lib": "libdma",
+  "name": "sceDmaReset",
+  "size": 220,
+  "where": "main"
+ },
+ {
+  "addr": "0054a428",
+  "lib": "libdma",
+  "name": "sceDmaPutEnv",
+  "size": 472,
+  "where": "main"
+ },
+ {
+  "addr": "0054a600",
+  "lib": "libdma",
+  "name": "sceDmaGetEnv",
+  "size": 56,
+  "where": "main"
+ },
+ {
+  "addr": "0054a650",
+  "lib": "libdma",
+  "name": "sceDmaSend",
+  "size": 104,
+  "where": "main"
+ },
+ {
+  "addr": "0054a6b8",
+  "lib": "libdma",
+  "name": "sceDmaSendN",
+  "size": 116,
+  "where": "main"
+ },
+ {
+  "addr": "0054a730",
+  "lib": "libdma",
+  "name": "sceDmaSendI",
+  "size": 116,
+  "where": "main"
+ },
+ {
+  "addr": "0054a7a8",
+  "lib": "libdma",
+  "name": "sceDmaRecv",
+  "size": 72,
+  "where": "main"
+ },
+ {
+  "addr": "0054a7f0",
+  "lib": "libdma",
+  "name": "sceDmaRecvN",
+  "size": 124,
+  "where": "main"
+ },
+ {
+  "addr": "0054a870",
+  "lib": "libdma",
+  "name": "sceDmaRecvI",
+  "size": 128,
+  "where": "main"
+ },
+ {
+  "addr": "0054a8f0",
+  "lib": "libdma",
+  "name": "sceDmaSync",
+  "size": 56,
+  "where": "main"
+ },
+ {
+  "addr": "0054a928",
+  "lib": "libdma",
+  "name": "sceDmaWatch",
+  "size": 52,
+  "where": "main"
+ },
+ {
+  "addr": "0054a960",
+  "lib": "libdma",
+  "name": "sceDmaPause",
+  "size": 152,
+  "where": "main"
+ },
+ {
+  "addr": "0054aa58",
+  "lib": "libc",
+  "name": "atoi",
+  "size": 40,
+  "where": "main"
+ },
+ {
+  "addr": "0054aaa0",
+  "lib": "libc",
+  "name": "calloc",
+  "size": 100,
+  "where": "main",
+  "ambiguous": [
+   "libc:calloc",
+   "libc:memalign",
+   "libc:realloc"
+  ]
+ },
+ {
+  "addr": "0054ab08",
+  "lib": "libc",
+  "name": "_calloc_r",
+  "size": 180,
+  "where": "main"
+ },
+ {
+  "addr": "0054abc0",
+  "lib": "libc",
+  "name": "_close_r",
+  "size": 88,
+  "where": "main",
+  "ambiguous": [
+   "libc:_close_r",
+   "libc:_sbrk_r"
+  ]
+ },
+ {
+  "addr": "0054ac18",
+  "lib": "libc",
+  "name": "quorem",
+  "size": 556,
+  "where": "main"
+ },
+ {
+  "addr": "0054ae48",
+  "lib": "libc",
+  "name": "_dtoa_r",
+  "size": 4708,
+  "where": "main"
+ },
+ {
+  "addr": "0054c0d0",
+  "lib": "libc",
+  "name": "exit",
+  "size": 172,
+  "where": "main"
+ },
+ {
+  "addr": "0054c290",
+  "lib": "libc",
+  "name": "fflush",
+  "size": 276,
+  "where": "main"
+ },
+ {
+  "addr": "0054c3a8",
+  "lib": "libc",
+  "name": "fgets",
+  "size": 312,
+  "where": "main"
+ },
+ {
+  "addr": "0054c4e0",
+  "lib": "libc",
+  "name": "std",
+  "size": 92,
+  "where": "main"
+ },
+ {
+  "addr": "0054c540",
+  "lib": "libc",
+  "name": "__sfmoreglue",
+  "size": 120,
+  "where": "main"
+ },
+ {
+  "addr": "0054c5b8",
+  "lib": "libc",
+  "name": "__sfp",
+  "size": 248,
+  "where": "main"
+ },
+ {
+  "addr": "0054c6f0",
+  "lib": "libc",
+  "name": "__sinit",
+  "size": 140,
+  "where": "main"
+ },
+ {
+  "addr": "0054c780",
+  "lib": "libc",
+  "name": "__sflags",
+  "size": 184,
+  "where": "main"
+ },
+ {
+  "addr": "0054c838",
+  "lib": "libc",
+  "name": "_fopen_r",
+  "size": 220,
+  "where": "main"
+ },
+ {
+  "addr": "0054c940",
+  "lib": "libc",
+  "name": "fprintf",
+  "size": 84,
+  "where": "main",
+  "ambiguous": [
+   "libc:fiprintf",
+   "libc:fprintf"
+  ]
+ },
+ {
+  "addr": "0054c998",
+  "lib": "libc",
+  "name": "fputs",
+  "size": 76,
+  "where": "main"
+ },
+ {
+  "addr": "0054c9e8",
+  "lib": "libc",
+  "name": "fread",
+  "size": 284,
+  "where": "main"
+ },
+ {
+  "addr": "0054cb08",
+  "lib": "libc",
+  "name": "_free_r",
+  "size": 756,
+  "where": "main"
+ },
+ {
+  "addr": "0054ce00",
+  "lib": "libc",
+  "name": "_malloc_trim_r",
+  "size": 364,
+  "where": "main"
+ },
+ {
+  "addr": "0054cf70",
+  "lib": "libc",
+  "name": "fseek",
+  "size": 1196,
+  "where": "main"
+ },
+ {
+  "addr": "0054d420",
+  "lib": "libc",
+  "name": "_fstat_r",
+  "size": 92,
+  "where": "main",
+  "ambiguous": [
+   "libc:_fstat_r",
+   "libc:_kill_r"
+  ]
+ },
+ {
+  "addr": "0054d480",
+  "lib": "libc",
+  "name": "ftell",
+  "size": 260,
+  "where": "main"
+ },
+ {
+  "addr": "0054d588",
+  "lib": "libc",
+  "name": "__sfvwrite",
+  "size": 992,
+  "where": "main"
+ },
+ {
+  "addr": "0054d968",
+  "lib": "libc",
+  "name": "_fwalk",
+  "size": 148,
+  "where": "main"
+ },
+ {
+  "addr": "0054da00",
+  "lib": "libc",
+  "name": "fwrite",
+  "size": 132,
+  "where": "main"
+ },
+ {
+  "addr": "0054dad8",
+  "lib": "libc",
+  "name": "_findenv_r",
+  "size": 328,
+  "where": "main"
+ },
+ {
+  "addr": "0054dc40",
+  "lib": "libc",
+  "name": "_setlocale_r",
+  "size": 140,
+  "where": "main"
+ },
+ {
+  "addr": "0054dd28",
+  "lib": "libc",
+  "name": "_lseek_r",
+  "size": 96,
+  "where": "main",
+  "ambiguous": [
+   "libc:_lseek_r",
+   "libc:_open_r"
+  ]
+ },
+ {
+  "addr": "0054dd88",
+  "lib": "libc",
+  "name": "__smakebuf",
+  "size": 340,
+  "where": "main"
+ },
+ {
+  "addr": "0054dee0",
+  "lib": "libc",
+  "name": "malloc",
+  "size": 84,
+  "where": "main"
+ },
+ {
+  "addr": "0054df38",
+  "lib": "libc",
+  "name": "free",
+  "size": 72,
+  "where": "main"
+ },
+ {
+  "addr": "0054df80",
+  "lib": "libc",
+  "name": "malloc_extend_top",
+  "size": 600,
+  "where": "main"
+ },
+ {
+  "addr": "0054e1d8",
+  "lib": "libc",
+  "name": "_malloc_r",
+  "size": 1832,
+  "where": "main"
+ },
+ {
+  "addr": "0054e900",
+  "lib": "libc",
+  "name": "_mbtowc_r",
+  "size": 52,
+  "where": "main"
+ },
+ {
+  "addr": "0054e938",
+  "lib": "libc",
+  "name": "memchr",
+  "size": 224,
+  "where": "main"
+ },
+ {
+  "addr": "0054ea18",
+  "lib": "libc",
+  "name": "memcmp",
+  "size": 148,
+  "where": "main"
+ },
+ {
+  "addr": "0054eab0",
+  "lib": "libc",
+  "name": "memcpy",
+  "size": 176,
+  "where": "main"
+ },
+ {
+  "addr": "0054eb60",
+  "lib": "libc",
+  "name": "memmove",
+  "size": 260,
+  "where": "main"
+ },
+ {
+  "addr": "0054ec68",
+  "lib": "libc",
+  "name": "memset",
+  "size": 192,
+  "where": "main"
+ },
+ {
+  "addr": "0054ed28",
+  "lib": "libc",
+  "name": "__malloc_lock",
+  "size": 124,
+  "where": "main"
+ },
+ {
+  "addr": "0054eda8",
+  "lib": "libc",
+  "name": "__malloc_unlock",
+  "size": 76,
+  "where": "main"
+ },
+ {
+  "addr": "0054edf8",
+  "lib": "libc",
+  "name": "_Balloc",
+  "size": 164,
+  "where": "main"
+ },
+ {
+  "addr": "0054eea0",
+  "lib": "libc",
+  "name": "_Bfree",
+  "size": 44,
+  "where": "main"
+ },
+ {
+  "addr": "0054eed0",
+  "lib": "libc",
+  "name": "_multadd",
+  "size": 264,
+  "where": "main"
+ },
+ {
+  "addr": "0054efd8",
+  "lib": "libc",
+  "name": "_s2b",
+  "size": 304,
+  "where": "main"
+ },
+ {
+  "addr": "0054f108",
+  "lib": "libc",
+  "name": "_hi0bits",
+  "size": 128,
+  "where": "main"
+ },
+ {
+  "addr": "0054f188",
+  "lib": "libc",
+  "name": "_lo0bits",
+  "size": 188,
+  "where": "main"
+ },
+ {
+  "addr": "0054f248",
+  "lib": "libc",
+  "name": "_i2b",
+  "size": 56,
+  "where": "main"
+ },
+ {
+  "addr": "0054f280",
+  "lib": "libc",
+  "name": "_multiply",
+  "size": 524,
+  "where": "main"
+ },
+ {
+  "addr": "0054f490",
+  "lib": "libc",
+  "name": "_pow5mult",
+  "size": 252,
+  "where": "main"
+ },
+ {
+  "addr": "0054f590",
+  "lib": "libc",
+  "name": "_lshift",
+  "size": 344,
+  "where": "main"
+ },
+ {
+  "addr": "0054f6e8",
+  "lib": "libc",
+  "name": "__mcmp",
+  "size": 104,
+  "where": "main"
+ },
+ {
+  "addr": "0054f750",
+  "lib": "libc",
+  "name": "__mdiff",
+  "size": 400,
+  "where": "main"
+ },
+ {
+  "addr": "0054f8e0",
+  "lib": "libc",
+  "name": "_ulp",
+  "size": 208,
+  "where": "main"
+ },
+ {
+  "addr": "0054f9b0",
+  "lib": "libc",
+  "name": "_b2d",
+  "size": 408,
+  "where": "main"
+ },
+ {
+  "addr": "0054fb48",
+  "lib": "libc",
+  "name": "_d2b",
+  "size": 388,
+  "where": "main"
+ },
+ {
+  "addr": "0054fcd0",
+  "lib": "libc",
+  "name": "_ratio",
+  "size": 204,
+  "where": "main"
+ },
+ {
+  "addr": "0054fda0",
+  "lib": "libc",
+  "name": "_mprec_log10",
+  "size": 112,
+  "where": "main"
+ },
+ {
+  "addr": "0054fe10",
+  "lib": "libc",
+  "name": "_lseek_r",
+  "size": 96,
+  "where": "main",
+  "ambiguous": [
+   "libc:_lseek_r",
+   "libc:_open_r"
+  ]
+ },
+ {
+  "addr": "0054fe70",
+  "lib": "libc",
+  "name": "_printf_r",
+  "size": 92,
+  "where": "main"
+ },
+ {
+  "addr": "0054fed0",
+  "lib": "libc",
+  "name": "printf",
+  "size": 112,
+  "where": "main"
+ },
+ {
+  "addr": "0054ff40",
+  "lib": "libc",
+  "name": "qsort",
+  "size": 2540,
+  "where": "main"
+ },
+ {
+  "addr": "00550948",
+  "lib": "libc",
+  "name": "rand",
+  "size": 100,
+  "where": "main"
+ },
+ {
+  "addr": "005509b0",
+  "lib": "libc",
+  "name": "_read_r",
+  "size": 96,
+  "where": "main",
+  "ambiguous": [
+   "libc:_read_r",
+   "libc:_write_r"
+  ]
+ },
+ {
+  "addr": "00550a10",
+  "lib": "libc",
+  "name": "calloc",
+  "size": 100,
+  "where": "main",
+  "ambiguous": [
+   "libc:calloc",
+   "libc:memalign",
+   "libc:realloc"
+  ]
+ },
+ {
+  "addr": "00550a78",
+  "lib": "libc",
+  "name": "_realloc_r",
+  "size": 1440,
+  "where": "main"
+ },
+ {
+  "addr": "00551018",
+  "lib": "libc",
+  "name": "lflush",
+  "size": 52,
+  "where": "main"
+ },
+ {
+  "addr": "00551050",
+  "lib": "libc",
+  "name": "__srefill",
+  "size": 380,
+  "where": "main"
+ },
+ {
+  "addr": "005511d0",
+  "lib": "libc",
+  "name": "_close_r",
+  "size": 88,
+  "where": "main",
+  "ambiguous": [
+   "libc:_close_r",
+   "libc:_sbrk_r"
+  ]
+ },
+ {
+  "addr": "00551228",
+  "lib": "libc",
+  "name": "_init_signal_r",
+  "size": 112,
+  "where": "main"
+ },
+ {
+  "addr": "00551298",
+  "lib": "libc",
+  "name": "_signal_r",
+  "size": 128,
+  "where": "main"
+ },
+ {
+  "addr": "00551318",
+  "lib": "libc",
+  "name": "_raise_r",
+  "size": 216,
+  "where": "main"
+ },
+ {
+  "addr": "005513f0",
+  "lib": "libc",
+  "name": "__sigtramp_r",
+  "size": 152,
+  "where": "main"
+ },
+ {
+  "addr": "00551610",
+  "lib": "libc",
+  "name": "sprintf",
+  "size": 144,
+  "where": "main",
+  "ambiguous": [
+   "libc:siprintf",
+   "libc:sprintf"
+  ]
+ },
+ {
+  "addr": "005516a8",
+  "lib": "libc",
+  "name": "sscanf",
+  "size": 168,
+  "where": "main"
+ },
+ {
+  "addr": "00551750",
+  "lib": "libc",
+  "name": "__sread",
+  "size": 100,
+  "where": "main"
+ },
+ {
+  "addr": "005517b8",
+  "lib": "libc",
+  "name": "__swrite",
+  "size": 128,
+  "where": "main"
+ },
+ {
+  "addr": "00551838",
+  "lib": "libc",
+  "name": "__sseek",
+  "size": 100,
+  "where": "main"
+ },
+ {
+  "addr": "005518c0",
+  "lib": "libc",
+  "name": "strcasecmp",
+  "size": 216,
+  "where": "main"
+ },
+ {
+  "addr": "00551998",
+  "lib": "libc",
+  "name": "strcat",
+  "size": 300,
+  "where": "main"
+ },
+ {
+  "addr": "00551ac8",
+  "lib": "libc",
+  "name": "strchr",
+  "size": 400,
+  "where": "main"
+ },
+ {
+  "addr": "00551c58",
+  "lib": "libc",
+  "name": "strcmp",
+  "size": 324,
+  "where": "main"
+ },
+ {
+  "addr": "00551da0",
+  "lib": "libc",
+  "name": "strcpy",
+  "size": 276,
+  "where": "main"
+ },
+ {
+  "addr": "00551eb8",
+  "lib": "libc",
+  "name": "strlen",
+  "size": 312,
+  "where": "main"
+ },
+ {
+  "addr": "00551ff0",
+  "lib": "libc",
+  "name": "strlwr",
+  "size": 76,
+  "where": "main"
+ },
+ {
+  "addr": "00552040",
+  "lib": "libc",
+  "name": "strncasecmp",
+  "size": 216,
+  "where": "main"
+ },
+ {
+  "addr": "00552118",
+  "lib": "libc",
+  "name": "strncat",
+  "size": 428,
+  "where": "main"
+ },
+ {
+  "addr": "005522c8",
+  "lib": "libc",
+  "name": "strncmp",
+  "size": 440,
+  "where": "main"
+ },
+ {
+  "addr": "00552480",
+  "lib": "libc",
+  "name": "strncpy",
+  "size": 444,
+  "where": "main"
+ },
+ {
+  "addr": "00552640",
+  "lib": "libc",
+  "name": "strrchr",
+  "size": 80,
+  "where": "main"
+ },
+ {
+  "addr": "00552690",
+  "lib": "libc",
+  "name": "strstr",
+  "size": 132,
+  "where": "main"
+ },
+ {
+  "addr": "00552718",
+  "lib": "libc",
+  "name": "_strtod_r",
+  "size": 3860,
+  "where": "main"
+ },
+ {
+  "addr": "00553768",
+  "lib": "libc",
+  "name": "_strtol_r",
+  "size": 568,
+  "where": "main"
+ },
+ {
+  "addr": "005539a0",
+  "lib": "libc",
+  "name": "strtol",
+  "size": 44,
+  "where": "main",
+  "ambiguous": [
+   "libc:strtol",
+   "libc:strtoul"
+  ]
+ },
+ {
+  "addr": "00553c00",
+  "lib": "libc",
+  "name": "strtol",
+  "size": 44,
+  "where": "main",
+  "ambiguous": [
+   "libc:strtol",
+   "libc:strtoul"
+  ]
+ },
+ {
+  "addr": "00553c30",
+  "lib": "libc",
+  "name": "strupr",
+  "size": 76,
+  "where": "main"
+ },
+ {
+  "addr": "00553ca0",
+  "lib": "libc",
+  "name": "__submore",
+  "size": 232,
+  "where": "main"
+ },
+ {
+  "addr": "00553d88",
+  "lib": "libc",
+  "name": "ungetc",
+  "size": 392,
+  "where": "main"
+ },
+ {
+  "addr": "00553f10",
+  "lib": "libc",
+  "name": "__sprint",
+  "size": 72,
+  "where": "main"
+ },
+ {
+  "addr": "00553f58",
+  "lib": "libc",
+  "name": "__sbprintf",
+  "size": 180,
+  "where": "main"
+ },
+ {
+  "addr": "00554010",
+  "lib": "libc",
+  "name": "vfprintf",
+  "size": 116,
+  "where": "main",
+  "ambiguous": [
+   "libc:vfiprintf",
+   "libc:vfprintf"
+  ]
+ },
+ {
+  "addr": "00554088",
+  "lib": "libc",
+  "name": "_vfprintf_r",
+  "size": 5744,
+  "where": "main"
+ },
+ {
+  "addr": "005556f8",
+  "lib": "libc",
+  "name": "cvt",
+  "size": 448,
+  "where": "main"
+ },
+ {
+  "addr": "005558b8",
+  "lib": "libc",
+  "name": "exponent",
+  "size": 220,
+  "where": "main"
+ },
+ {
+  "addr": "00555998",
+  "lib": "libc",
+  "name": "__svfscanf",
+  "size": 3212,
+  "where": "main"
+ },
+ {
+  "addr": "00556628",
+  "lib": "libc",
+  "name": "__sccl",
+  "size": 256,
+  "where": "main"
+ },
+ {
+  "addr": "00556728",
+  "lib": "libc",
+  "name": "vsprintf",
+  "size": 84,
+  "where": "main"
+ },
+ {
+  "addr": "00556780",
+  "lib": "libc",
+  "name": "vsprintf_r",
+  "size": 84,
+  "where": "main"
+ },
+ {
+  "addr": "005567d8",
+  "lib": "libc",
+  "name": "_read_r",
+  "size": 96,
+  "where": "main",
+  "ambiguous": [
+   "libc:_read_r",
+   "libc:_write_r"
+  ]
+ },
+ {
+  "addr": "00556838",
+  "lib": "libc",
+  "name": "__swsetup",
+  "size": 268,
+  "where": "main"
+ },
+ {
+  "addr": "00556950",
+  "lib": "mslgcc_ps2",
+  "name": "__destroy_new_array",
+  "size": 156,
+  "where": "main"
+ },
+ {
+  "addr": "005569f0",
+  "lib": "mslgcc_ps2",
+  "name": "__destroy_arr",
+  "size": 108,
+  "where": "main"
+ },
+ {
+  "addr": "00556a60",
+  "lib": "mslgcc_ps2",
+  "name": "__construct_array",
+  "size": 300,
+  "where": "main"
+ },
+ {
+  "addr": "00556b90",
+  "lib": "mslgcc_ps2",
+  "name": "__construct_new_array",
+  "size": 340,
+  "where": "main"
+ },
+ {
+  "addr": "00556cf0",
+  "lib": "mslgcc_ps2",
+  "name": "__initialize_cpp_rts",
+  "size": 84,
+  "where": "main"
+ },
+ {
+  "addr": "00556d50",
+  "lib": "mslgcc_ps2",
+  "name": "__ptmf_scall",
+  "size": 52,
+  "where": "main"
+ },
+ {
+  "addr": "0088e4a0",
+  "lib": "libpkt",
+  "name": "sceGifPkTerminate",
+  "size": 88,
+  "where": "mpeg.nm",
+  "ambiguous": [
+   "libpkt:sceDmaPkTerminate",
+   "libpkt:sceGifPkTerminate",
+   "libpkt:sceVif0PkTerminate",
+   "libpkt:sceVif1PkTerminate"
+  ]
+ },
+ {
+  "addr": "0088e4f8",
+  "lib": "libpkt",
+  "name": "sceGifPkCnt",
+  "size": 116,
+  "where": "mpeg.nm",
+  "ambiguous": [
+   "libpkt:sceDmaPkCnt",
+   "libpkt:sceGifPkCnt"
+  ]
+ },
+ {
+  "addr": "0088e570",
+  "lib": "libpkt",
+  "name": "sceGifPkRef",
+  "size": 152,
+  "where": "mpeg.nm",
+  "ambiguous": [
+   "libpkt:sceGifPkRef",
+   "libpkt:sceVif0PkRef",
+   "libpkt:sceVif1PkRef"
+  ]
+ },
+ {
+  "addr": "0088e608",
+  "lib": "libpkt",
+  "name": "sceGifPkEnd",
+  "size": 116,
+  "where": "mpeg.nm",
+  "ambiguous": [
+   "libpkt:sceDmaPkEnd",
+   "libpkt:sceGifPkEnd"
+  ]
+ },
+ {
+  "addr": "0088e6b0",
+  "lib": "libpkt",
+  "name": "sceGifPkCloseGifTag",
+  "size": 164,
+  "where": "mpeg.nm"
+ },
+ {
+  "addr": "0088e758",
+  "lib": "libpkt",
+  "name": "sceGifPkAddGsAD",
+  "size": 36,
+  "where": "mpeg.nm"
+ },
+ {
+  "addr": "0088e780",
+  "lib": "libsdr",
+  "name": "sceSdRemoteInit",
+  "size": 176,
+  "where": "mpeg.nm"
+ },
+ {
+  "addr": "0088e830",
+  "lib": "libsdr",
+  "name": "sceSdTransToIOP",
+  "size": 132,
+  "where": "mpeg.nm"
+ },
+ {
+  "addr": "0088e8d8",
+  "lib": "libsdr",
+  "name": "sceSdRemote",
+  "size": 904,
+  "where": "mpeg.nm"
+ },
+ {
+  "addr": "0088ec60",
+  "lib": "libipu",
+  "name": "setD3_CHCR",
+  "size": 116,
+  "where": "mpeg.nm"
+ },
+ {
+  "addr": "0088ecd8",
+  "lib": "libipu",
+  "name": "setD4_CHCR",
+  "size": 116,
+  "where": "mpeg.nm"
+ },
+ {
+  "addr": "0088ed50",
+  "lib": "libipu",
+  "name": "sceIpuStopDMA",
+  "size": 228,
+  "where": "mpeg.nm"
+ },
+ {
+  "addr": "0088ee38",
+  "lib": "libipu",
+  "name": "sceIpuRestartDMA",
+  "size": 336,
+  "where": "mpeg.nm"
+ },
+ {
+  "addr": "0088ef88",
+  "lib": "libipu",
+  "name": "sceIpuSync",
+  "size": 104,
+  "where": "mpeg.nm"
+ },
+ {
+  "addr": "0088eff0",
+  "lib": "libipu",
+  "name": "setD4_CHCR",
+  "size": 116,
+  "where": "mpeg.nm"
+ },
+ {
+  "addr": "0088f068",
+  "lib": "libipu",
+  "name": "sceIpuInit",
+  "size": 568,
+  "where": "mpeg.nm"
+ },
+ {
+  "addr": "0088f2a0",
+  "lib": "libmpeg",
+  "name": "_dualPrimeVector",
+  "size": 388,
+  "where": "mpeg.nm"
+ },
+ {
+  "addr": "0088f428",
+  "lib": "libmpeg",
+  "name": "_getAllRefs",
+  "size": 1796,
+  "where": "mpeg.nm"
+ },
+ {
+  "addr": "0088fb30",
+  "lib": "libmpeg",
+  "name": "_motionComp0",
+  "size": 592,
+  "where": "mpeg.nm"
+ },
+ {
+  "addr": "0088fd80",
+  "lib": "libmpeg",
+  "name": "_getRef0",
+  "size": 1160,
+  "where": "mpeg.nm"
+ },
+ {
+  "addr": "00890208",
+  "lib": "libmpeg",
+  "name": "_doMC",
+  "size": 540,
+  "where": "mpeg.nm"
+ },
+ {
+  "addr": "00890428",
+  "lib": "libmpeg",
+  "name": "_sceMpegPictureData0",
+  "size": 576,
+  "where": "mpeg.nm"
+ },
+ {
+  "addr": "00890668",
+  "lib": "libmpeg",
+  "name": "_slice0",
+  "size": 812,
+  "where": "mpeg.nm"
+ },
+ {
+  "addr": "00890998",
+  "lib": "libmpeg",
+  "name": "_motionVector",
+  "size": 1064,
+  "where": "mpeg.nm"
+ },
+ {
+  "addr": "00890dc0",
+  "lib": "libmpeg",
+  "name": "_motionVectors",
+  "size": 412,
+  "where": "mpeg.nm"
+ },
+ {
+  "addr": "00890f60",
+  "lib": "libmpeg",
+  "name": "_decMB0",
+  "size": 1368,
+  "where": "mpeg.nm"
+ },
+ {
+  "addr": "008914b8",
+  "lib": "libmpeg",
+  "name": "_sceMpegMbAddressIncrement",
+  "size": 376,
+  "where": "mpeg.nm"
+ },
+ {
+  "addr": "00891630",
+  "lib": "libmpeg",
+  "name": "_sceMpegWaitIpuIdle",
+  "size": 360,
+  "where": "mpeg.nm"
+ },
+ {
+  "addr": "00891798",
+  "lib": "libmpeg",
+  "name": "_sceMpegWaitIpuIdle64",
+  "size": 384,
+  "where": "mpeg.nm"
+ },
+ {
+  "addr": "00891918",
+  "lib": "libmpeg",
+  "name": "_sceMpegNextBit",
+  "size": 232,
+  "where": "mpeg.nm"
+ },
+ {
+  "addr": "00891a00",
+  "lib": "libmpeg",
+  "name": "_sceMpegPeepBit",
+  "size": 140,
+  "where": "mpeg.nm"
+ },
+ {
+  "addr": "00891a90",
+  "lib": "libmpeg",
+  "name": "_sceMpegFlushBuf",
+  "size": 148,
+  "where": "mpeg.nm"
+ },
+ {
+  "addr": "00891b28",
+  "lib": "libmpeg",
+  "name": "_waitIpuIdle",
+  "size": 52,
+  "where": "mpeg.nm"
+ },
+ {
+  "addr": "00891b68",
+  "lib": "libmpeg",
+  "name": "_skipMB0",
+  "size": 188,
+  "where": "mpeg.nm"
+ },
+ {
+  "addr": "00891c28",
+  "lib": "libmpeg",
+  "name": "_copyAddRefImage",
+  "size": 236,
+  "where": "mpeg.nm"
+ },
+ {
+  "addr": "00891d18",
+  "lib": "libmpeg",
+  "name": "_copyRefImage",
+  "size": 192,
+  "where": "mpeg.nm"
+ },
+ {
+  "addr": "00891dd8",
+  "lib": "libmpeg",
+  "name": "dmaRefImage",
+  "size": 380,
+  "where": "mpeg.nm"
+ },
+ {
+  "addr": "00891f58",
+  "lib": "libmpeg",
+  "name": "_rix_000",
+  "size": 116,
+  "where": "mpeg.nm"
+ },
+ {
+  "addr": "00891fd0",
+  "lib": "libmpeg",
+  "name": "_ri0_000",
+  "size": 148,
+  "where": "mpeg.nm"
+ },
+ {
+  "addr": "00892068",
+  "lib": "libmpeg",
+  "name": "_rix_001",
+  "size": 180,
+  "where": "mpeg.nm"
+ },
+ {
+  "addr": "00892120",
+  "lib": "libmpeg",
+  "name": "_ri0_001",
+  "size": 204,
+  "where": "mpeg.nm"
+ },
+ {
+  "addr": "008921f0",
+  "lib": "libmpeg",
+  "name": "_rix_010",
+  "size": 172,
+  "where": "mpeg.nm"
+ },
+ {
+  "addr": "008922a0",
+  "lib": "libmpeg",
+  "name": "_ri0_010",
+  "size": 184,
+  "where": "mpeg.nm"
+ },
+ {
+  "addr": "00892358",
+  "lib": "libmpeg",
+  "name": "_rix_011",
+  "size": 248,
+  "where": "mpeg.nm"
+ },
+ {
+  "addr": "00892450",
+  "lib": "libmpeg",
+  "name": "_ri0_011",
+  "size": 252,
+  "where": "mpeg.nm"
+ },
+ {
+  "addr": "00892550",
+  "lib": "libmpeg",
+  "name": "_rix_100",
+  "size": 156,
+  "where": "mpeg.nm"
+ },
+ {
+  "addr": "008925f0",
+  "lib": "libmpeg",
+  "name": "_ri0_100",
+  "size": 172,
+  "where": "mpeg.nm"
+ },
+ {
+  "addr": "008926a0",
+  "lib": "libmpeg",
+  "name": "_rix_101",
+  "size": 220,
+  "where": "mpeg.nm"
+ },
+ {
+  "addr": "00892780",
+  "lib": "libmpeg",
+  "name": "_ri0_101",
+  "size": 228,
+  "where": "mpeg.nm"
+ },
+ {
+  "addr": "00892868",
+  "lib": "libmpeg",
+  "name": "_rix_110",
+  "size": 212,
+  "where": "mpeg.nm"
+ },
+ {
+  "addr": "00892940",
+  "lib": "libmpeg",
+  "name": "_ri0_110",
+  "size": 208,
+  "where": "mpeg.nm"
+ },
+ {
+  "addr": "00892a10",
+  "lib": "libmpeg",
+  "name": "_rix_111",
+  "size": 288,
+  "where": "mpeg.nm"
+ },
+ {
+  "addr": "00892b30",
+  "lib": "libmpeg",
+  "name": "_ri0_111",
+  "size": 276,
+  "where": "mpeg.nm"
+ },
+ {
+  "addr": "00892c48",
+  "lib": "libmpeg",
+  "name": "receiveDataFromIPU",
+  "size": 160,
+  "where": "mpeg.nm"
+ },
+ {
+  "addr": "00892ce8",
+  "lib": "libmpeg",
+  "name": "_sceMpegSliceA0",
+  "size": 416,
+  "where": "mpeg.nm"
+ },
+ {
+  "addr": "00892e88",
+  "lib": "libmpeg",
+  "name": "_initSeq",
+  "size": 788,
+  "where": "mpeg.nm"
+ },
+ {
+  "addr": "008931a0",
+  "lib": "libmpeg",
+  "name": "_sequenceHeader",
+  "size": 684,
+  "where": "mpeg.nm"
+ },
+ {
+  "addr": "00893450",
+  "lib": "libmpeg",
+  "name": "_groupOfPicturesHeader",
+  "size": 160,
+  "where": "mpeg.nm"
+ },
+ {
+  "addr": "008934f0",
+  "lib": "libmpeg",
+  "name": "_pictureHeader",
+  "size": 324,
+  "where": "mpeg.nm"
+ },
+ {
+  "addr": "00893638",
+  "lib": "libmpeg",
+  "name": "_sequenceExtension",
+  "size": 320,
+  "where": "mpeg.nm"
+ },
+ {
+  "addr": "00893778",
+  "lib": "libmpeg",
+  "name": "_quantMatrixExtension",
+  "size": 232,
+  "where": "mpeg.nm"
+ },
+ {
+  "addr": "00893a88",
+  "lib": "libmpeg",
+  "name": "_extensionAndUserData",
+  "size": 460,
+  "where": "mpeg.nm"
+ },
+ {
+  "addr": "00893c58",
+  "lib": "libmpeg",
+  "name": "_waitIpuIdle",
+  "size": 52,
+  "where": "mpeg.nm"
+ },
+ {
+  "addr": "00893c98",
+  "lib": "libmpeg",
+  "name": "_sceMpegNextHeader",
+  "size": 340,
+  "where": "mpeg.nm"
+ },
+ {
+  "addr": "00893df8",
+  "lib": "libmpeg",
+  "name": "flushByteBoundary",
+  "size": 80,
+  "where": "mpeg.nm"
+ },
+ {
+  "addr": "00893e48",
+  "lib": "libmpeg",
+  "name": "_sequenceDisplayExtension",
+  "size": 140,
+  "where": "mpeg.nm"
+ },
+ {
+  "addr": "00893ed8",
+  "lib": "libmpeg",
+  "name": "_copyrightExtension",
+  "size": 148,
+  "where": "mpeg.nm"
+ },
+ {
+  "addr": "00893f70",
+  "lib": "libmpeg",
+  "name": "_pictureDisplayExtension",
+  "size": 244,
+  "where": "mpeg.nm"
+ },
+ {
+  "addr": "00894068",
+  "lib": "libmpeg",
+  "name": "_clearOnce",
+  "size": 204,
+  "where": "mpeg.nm"
+ },
+ {
+  "addr": "00894138",
+  "lib": "libmpeg",
+  "name": "sceMpegCreate",
+  "size": 568,
+  "where": "mpeg.nm"
+ },
+ {
+  "addr": "00894370",
+  "lib": "libmpeg",
+  "name": "_sendDataToIPU",
+  "size": 256,
+  "where": "mpeg.nm"
+ },
+ {
+  "addr": "00894470",
+  "lib": "libmpeg",
+  "name": "_clearEach",
+  "size": 200,
+  "where": "mpeg.nm"
+ },
+ {
+  "addr": "00894538",
+  "lib": "libmpeg",
+  "name": "_getpic",
+  "size": 436,
+  "where": "mpeg.nm"
+ },
+ {
+  "addr": "008946f0",
+  "lib": "libmpeg",
+  "name": "_updateRefImage",
+  "size": 692,
+  "where": "mpeg.nm"
+ },
+ {
+  "addr": "008949a8",
+  "lib": "libmpeg",
+  "name": "_decodeOrSkipFrame",
+  "size": 368,
+  "where": "mpeg.nm"
+ },
+ {
+  "addr": "00894b18",
+  "lib": "libmpeg",
+  "name": "_decodeOrSkipField",
+  "size": 452,
+  "where": "mpeg.nm"
+ },
+ {
+  "addr": "00894ce0",
+  "lib": "libmpeg",
+  "name": "sceMpegInit",
+  "size": 176,
+  "where": "mpeg.nm"
+ },
+ {
+  "addr": "00894d98",
+  "lib": "libmpeg",
+  "name": "sceMpegAddBs",
+  "size": 60,
+  "where": "mpeg.nm"
+ },
+ {
+  "addr": "00894dd8",
+  "lib": "libmpeg",
+  "name": "sceMpegGetPicture",
+  "size": 72,
+  "where": "mpeg.nm"
+ },
+ {
+  "addr": "00894e20",
+  "lib": "libmpeg",
+  "name": "sceMpegGetPictureRAW8",
+  "size": 68,
+  "where": "mpeg.nm"
+ },
+ {
+  "addr": "00894e78",
+  "lib": "libmpeg",
+  "name": "sceMpegReset",
+  "size": 124,
+  "where": "mpeg.nm"
+ },
+ {
+  "addr": "00894f30",
+  "lib": "libmpeg",
+  "name": "sceMpegGetDecodeMode",
+  "size": 32,
+  "where": "mpeg.nm"
+ },
+ {
+  "addr": "00894f50",
+  "lib": "libmpeg",
+  "name": "sceMpegAddCallback",
+  "size": 52,
+  "where": "mpeg.nm"
+ },
+ {
+  "addr": "00894f88",
+  "lib": "libmpeg",
+  "name": "sceMpegSetBuffType",
+  "size": 52,
+  "where": "mpeg.nm"
+ },
+ {
+  "addr": "00894fd0",
+  "lib": "libmpeg",
+  "name": "_sceMpegDispatchMpegCallback",
+  "size": 120,
+  "where": "mpeg.nm"
+ },
+ {
+  "addr": "00895048",
+  "lib": "libmpeg",
+  "name": "_sceMpegDispatchMpegCbNodata",
+  "size": 116,
+  "where": "mpeg.nm"
+ },
+ {
+  "addr": "008950c0",
+  "lib": "libmpeg",
+  "name": "_decodeOrSkip",
+  "size": 68,
+  "where": "mpeg.nm"
+ },
+ {
+  "addr": "00895108",
+  "lib": "libmpeg",
+  "name": "sceMpegClearRefBuff",
+  "size": 84,
+  "where": "mpeg.nm"
+ },
+ {
+  "addr": "00895160",
+  "lib": "libmpeg",
+  "name": "sceMpegGetPictureRAW8xy",
+  "size": 80,
+  "where": "mpeg.nm"
+ },
+ {
+  "addr": "00895258",
+  "lib": "libmpeg",
+  "name": "_decPicture",
+  "size": 204,
+  "where": "mpeg.nm"
+ },
+ {
+  "addr": "00895360",
+  "lib": "libmpeg",
+  "name": "_alalcAlloc",
+  "size": 108,
+  "where": "mpeg.nm",
+  "ambiguous": [
+   "libmpeg:_alalcAlloc",
+   "libmpeg:_sceMpegAlalcAlloc"
+  ]
+ },
+ {
+  "addr": "008953e8",
+  "lib": "libmpeg",
+  "name": "_defStopDMA",
+  "size": 36,
+  "where": "mpeg.nm",
+  "ambiguous": [
+   "libmpeg:_defRestartDMA",
+   "libmpeg:_defStopDMA",
+   "libmpeg:_sceMpegDefaultRestartDMA",
+   "libmpeg:_sceMpegDefaultStopDMA"
+  ]
+ },
+ {
+  "addr": "00895410",
+  "lib": "libmpeg",
+  "name": "_defStopDMA",
+  "size": 36,
+  "where": "mpeg.nm",
+  "ambiguous": [
+   "libmpeg:_defRestartDMA",
+   "libmpeg:_defStopDMA",
+   "libmpeg:_sceMpegDefaultRestartDMA",
+   "libmpeg:_sceMpegDefaultStopDMA"
+  ]
+ },
+ {
+  "addr": "00895438",
+  "lib": "libmpeg",
+  "name": "_cpr8",
+  "size": 656,
+  "where": "mpeg.nm"
+ },
+ {
+  "addr": "008956c8",
+  "lib": "libmpeg",
+  "name": "_dispRefImage",
+  "size": 704,
+  "where": "mpeg.nm"
+ },
+ {
+  "addr": "00895988",
+  "lib": "libmpeg",
+  "name": "_dispRefImageField",
+  "size": 1056,
+  "where": "mpeg.nm"
+ },
+ {
+  "addr": "00895da8",
+  "lib": "libmpeg",
+  "name": "_sceMpegFlush",
+  "size": 192,
+  "where": "mpeg.nm"
+ },
+ {
+  "addr": "00895e68",
+  "lib": "libmpeg",
+  "name": "_sceMpegOutputFrame",
+  "size": 144,
+  "where": "mpeg.nm"
+ },
+ {
+  "addr": "00895ef8",
+  "lib": "libmpeg",
+  "name": "_doCSC2",
+  "size": 448,
+  "where": "mpeg.nm"
+ },
+ {
+  "addr": "008960b8",
+  "lib": "libmpeg",
+  "name": "_sceMpegCscStoreRefImage",
+  "size": 1240,
+  "where": "mpeg.nm"
+ },
+ {
+  "addr": "00896590",
+  "lib": "libmpeg",
+  "name": "_ch3dmaCSC",
+  "size": 328,
+  "where": "mpeg.nm"
+ },
+ {
+  "addr": "008966d8",
+  "lib": "libmpeg",
+  "name": "_ch4dma",
+  "size": 212,
+  "where": "mpeg.nm"
+ },
+ {
+  "addr": "008967b0",
+  "lib": "libmpeg",
+  "name": "_id2type",
+  "size": 508,
+  "where": "mpeg.nm",
+  "ambiguous": [
+   "libmpeg:_id2type",
+   "libmpeg:_sceMpegId2type"
+  ]
+ },
+ {
+  "addr": "008969b0",
+  "lib": "libmpeg",
+  "name": "_system_header",
+  "size": 464,
+  "where": "mpeg.nm"
+ },
+ {
+  "addr": "00896b80",
+  "lib": "libmpeg",
+  "name": "_pack_header",
+  "size": 1704,
+  "where": "mpeg.nm"
+ },
+ {
+  "addr": "00897228",
+  "lib": "libmpeg",
+  "name": "_PES_packet",
+  "size": 7592,
+  "where": "mpeg.nm"
+ },
+ {
+  "addr": "00898fd0",
+  "lib": "libmpeg",
+  "name": "sceMpegDemuxPssRing",
+  "size": 992,
+  "where": "mpeg.nm"
+ },
+ {
+  "addr": "008993d0",
+  "lib": "libmpeg",
+  "name": "sceMpegAddStrCallback",
+  "size": 304,
+  "where": "mpeg.nm"
+ },
+ {
+  "addr": "00899500",
+  "lib": "libmpeg",
+  "name": "_sceMpegType2id",
+  "size": 168,
+  "where": "mpeg.nm"
+ },
+ {
+  "addr": "008995b8",
+  "lib": "libmpeg",
+  "name": "_sceMpegStopIpuDma",
+  "size": 160,
+  "where": "mpeg.nm"
+ },
+ {
+  "addr": "00899658",
+  "lib": "libmpeg",
+  "name": "_sceMpegErrorBdec",
+  "size": 200,
+  "where": "mpeg.nm"
+ },
+ {
+  "addr": "00899720",
+  "lib": "libmpeg",
+  "name": "_sceMpegError",
+  "size": 84,
+  "where": "mpeg.nm"
+ },
+ {
+  "addr": "00899778",
+  "lib": "libmpeg",
+  "name": "_sceMpegError1",
+  "size": 64,
+  "where": "mpeg.nm"
+ }
+]

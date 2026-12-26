@@ -19,6 +19,7 @@
 #include "hle.h"
 #include "hle_cfg.h"                 /* the shared ps2rc.cfg table */
 #include "hle_memcard.h"
+#include "hle_native_psp.h"
 
 /* src/hle/psp/hle_psp.c: closes the disc layer's least recently used file (0 if none); weak so that this file links
    against an hle_psp.c without it */
@@ -37,6 +38,8 @@ static void strip_slash(char *p)
 
 int hle_plat_mc_config(char *root, size_t n)
 {
+    const char *native=hle_native_card_root();
+    if(native){int k=snprintf(root,n,"%s",native);return k>=0&&(size_t)k<n?1:0;}
     char mdir[256] = "", ddir[256] = "";
     int on = 1;                                    /* default: a card (PPSSPP-verified 2026-10-05: detect, save, load) */
     {                                              /* the shared table (hle_cfg.c), whole file */
@@ -86,15 +89,17 @@ void hle_plat_mc_set_mtime(const char *path, const HleMcTime *t) { (void)path; (
 
 int hle_plat_mc_list(const char *dir, HleMcListFn fn, void *ctx)
 {
-    char d[320];
+    char d[1024];
     snprintf(d, sizeof d, "%s", dir);
     strip_slash(d);
     SceUID fd = sceIoDopen(d);
     if (fd < 0) return -1;
     SceIoDirent e;
+    int result = 0;
     for (;;) {
         memset(&e, 0, sizeof e);
-        if (sceIoDread(fd, &e) <= 0) break;
+        int r = sceIoDread(fd, &e);
+        if (r <= 0) { if (r < 0) result = r; break; }
         if (!strcmp(e.d_name, ".") || !strcmp(e.d_name, "..")) continue;
         int is_dir = FIO_S_ISDIR(e.d_stat.st_mode);
         if (!is_dir && !FIO_S_ISREG(e.d_stat.st_mode)) continue;
@@ -103,18 +108,19 @@ int hle_plat_mc_list(const char *dir, HleMcListFn fn, void *ctx)
         from_psp(&e.d_stat.sce_st_ctime, &ct);
         fn(ctx, e.d_name, is_dir, is_dir ? 0 : (uint32_t)e.d_stat.st_size, &mt, &ct);
     }
-    sceIoDclose(fd);
-    return 0;
+    int end = sceIoDclose(fd);
+    return result < 0 ? result : end < 0 ? end : 0;
 }
 
 int hle_plat_mc_exists(const char *path)
 {
-    char p[320];
+    char p[1024];
     snprintf(p, sizeof p, "%s", path);
     strip_slash(p);
     SceIoStat st;
     memset(&st, 0, sizeof st);
-    if (sceIoGetstat(p, &st) < 0) return 0;
+    int r = sceIoGetstat(p, &st);
+    if (r < 0) return (uint32_t)r == ERR_NOENT ? 0 : r;
     return FIO_S_ISDIR(st.st_mode) ? 2 : 1;
 }
 
@@ -122,14 +128,19 @@ int hle_plat_mc_exists(const char *path)
 static SceUID cfd = -1;
 static int cfd_wr;
 static int64_t cfd_pos;
-static char cpath[320];
+static char cpath[1024];
 
-void hle_plat_mc_release(void)
+static int close_error;
+int hle_plat_mc_release_checked(void)
 {
-    if (cfd >= 0) sceIoClose(cfd);
+    if (cfd >= 0) { int r = sceIoClose(cfd); if (r < 0) close_error = r; }
     cfd = -1;
     cpath[0] = 0;
+    int result = close_error;
+    close_error = 0;
+    return result;
 }
+void hle_plat_mc_release(void) { int e = hle_plat_mc_release_checked(); if (e < 0) close_error = e; }
 
 static SceUID open_retry(const char *path, int flags)
 {
@@ -147,7 +158,7 @@ static SceUID open_retry(const char *path, int flags)
 static SceUID cached(const char *path, int wr, int create)
 {
     if (cfd >= 0 && !create && !strcmp(cpath, path) && (cfd_wr || !wr)) return cfd;
-    hle_plat_mc_release();
+    if (hle_plat_mc_release_checked() < 0) return -1;
     SceUID fd = open_retry(path, wr ? PSP_O_RDWR | (create ? PSP_O_CREAT | PSP_O_TRUNC : 0) : PSP_O_RDONLY);
     if (fd < 0) return -1;
     cfd = fd;
@@ -191,32 +202,36 @@ static void stripped(const char *in, char *out, size_t n) { snprintf(out, n, "%s
 
 int hle_plat_mc_mkdir(const char *path)
 {
-    char p[320];
+    char p[1024];
     stripped(path, p, sizeof p);
-    hle_plat_mc_release();
+    int e = hle_plat_mc_release_checked();
+    if (e < 0) return e;
     int r = sceIoMkdir(p, 0777);
     return r < 0 ? r : 0;
 }
 
 int hle_plat_mc_rmdir(const char *path)
 {
-    char p[320];
+    char p[1024];
     stripped(path, p, sizeof p);
-    hle_plat_mc_release();
+    int e = hle_plat_mc_release_checked();
+    if (e < 0) return e;
     int r = sceIoRmdir(p);
     return r < 0 ? r : 0;
 }
 
 int hle_plat_mc_remove(const char *path)
 {
-    hle_plat_mc_release();
+    int e = hle_plat_mc_release_checked();
+    if (e < 0) return e;
     int r = sceIoRemove(path);
     return r < 0 ? r : 0;
 }
 
 int hle_plat_mc_rename(const char *from, const char *to)
 {
-    hle_plat_mc_release();
+    int e = hle_plat_mc_release_checked();
+    if (e < 0) return e;
     int r = sceIoRename(from, to);
     return r < 0 ? r : 0;
 }

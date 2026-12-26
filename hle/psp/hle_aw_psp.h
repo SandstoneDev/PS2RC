@@ -37,4 +37,7 @@ void hle_aw_clock_policy_report(void (*logf)(const char *line));   /* after the 
 void hle_aw_clock_mark(const char *tag, void (*logf)(const char *line));   /* one sample + line now */
 int hle_aw_clock_watch(char *out, unsigned n);             /* watchdog, once per second (samples at 1..60 s) */
 int hle_aw_clock_exit_line(char *out, unsigned n);         /* exit sequence */
+/* diag_clock=1: once, after the existing PRX/perf-status setup, before measured
+   gameplay; all lines carry excluded=1. No clock setters, no new kernel module. */
+void hle_aw_clock_diag_probe(void (*logf)(const char *line));
 #endif

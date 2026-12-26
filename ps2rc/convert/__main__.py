@@ -19,13 +19,13 @@ import os
 import sys
 import time
 
-from . import VERSION
+from . import TERMS, VERSION
 from .steps import ConvertError, Progress
 
 
 def parser():
     ap = argparse.ArgumentParser(prog="python -m ps2rc.convert",
-                                 description="Convert your own PS2 disc image into a PSP game folder (on this PC).")
+                                 description="Convert your own PS2 disc image into a PSP game folder (on this PC).", epilog=TERMS)
     ap.add_argument("source", nargs="?", help="the disc image (.iso, or a raw .bin) or the disc's root folder "
                     "(update: may be left out when only the settings files need a repair)")
     ap.add_argument("--out", help="output folder; the PSP folder PS2RC_<serial> (e.g. PS2RC_SLUS12345) is made inside it")
@@ -59,7 +59,8 @@ def parser():
     g.add_argument("--toolchain", help="a PSP toolchain folder (bin/psp-gcc)")
     g.add_argument("--use", choices=("native", "wsl", "docker"), help="force one kind of toolchain")
     g.add_argument("--allow-docker-pull", action="store_true", help="let Docker download the pspdev image")
-    g.add_argument("--no-splash", action="store_true", help="build without the community credit screen")
+    g.add_argument("--splash", action="store_true", help="add the community credit screen before the game (off by default)")
+    g.add_argument("--no-splash", action="store_false", dest="splash", help=argparse.SUPPRESS)      # the default now
     g.add_argument("--build-num", type=int, default=0, help="number shown in the log header (default 0)")
     g.add_argument("--prx", default="build", help="kernel helper module: build (default), skip, or a ready .prx")
     g.add_argument("--profile", help="the pack's build profile: public (default for packs that define it: no "
@@ -185,7 +186,7 @@ def main(argv=None):
     opts = Options(a.source, out, work=a.work, pack=a.pack, title=a.title, icon0=a.icon0, icon1=a.icon1,
                    pic0=a.pic0, pic1=a.pic1, snd0=a.snd0, fit=a.fit, movies=a.movies, audio=a.audio, jobs=a.jobs,
                    toolchain=a.toolchain, toolchain_prefer=a.use, allow_docker_pull=a.allow_docker_pull,
-                   layout=a.layout, splash=not a.no_splash, build_num=a.build_num, iso_meta=a.iso_meta,
+                   layout=a.layout, splash=a.splash, build_num=a.build_num, iso_meta=a.iso_meta,
                    disc_id=a.disc_id, translation=a.translation, restart=a.restart, cfg=a.cfg, ffmpeg=a.ffmpeg,
                    manifest=not a.no_manifest, estimate_only=a.estimate, prx=a.prx, stop_after=a.stop_after,
                    allow_gpl_libs=a.allow_gpl_libs, cold_opt=a.cold_opt or "", prebuilt=a.prebuilt,
@@ -196,7 +197,7 @@ def main(argv=None):
                    verify_writes=None if a.verify_writes is None else a.verify_writes == "on")
     prog = Progress()
     prog.listeners.append(ConsoleView(a.quiet))
-    print("PS2RC converter %s - your disc stays on this PC; nothing is uploaded." % VERSION, flush=True)
+    print("PS2RC converter %s - your disc stays on this PC; nothing is uploaded.\n%s" % (VERSION, TERMS), flush=True)
     try:
         res = Conversion(opts, prog).run()
     except ConvertError as e:
@@ -210,7 +211,9 @@ def main(argv=None):
         prog.close()
     if res.get("plan_text") is not None:
         return 0
-    if res.get("folder"):
+    if res.get("artifact_type") == "iso" and res.get("artifact_path"):
+        print("\nDone. Copy the ISO image\n    %s\nto ISO/ on your memory stick." % res["artifact_path"])
+    elif res.get("folder"):
         print("\nDone. Copy the folder\n    %s\nto PSP/GAME/ on your memory stick." % res["folder"])
     return 0
 

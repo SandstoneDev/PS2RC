@@ -14,7 +14,7 @@ import pytest
 
 import updater
 
-DL_PATH = "/SandstoneDev/PS2RC/releases/download/v0.3.0/"
+DL_PATH = "/SandstoneDev/PS2RC/releases/download/v99.0.0/"
 
 
 def url(host, path=DL_PATH, scheme="https"):
@@ -25,12 +25,12 @@ def url(host, path=DL_PATH, scheme="https"):
 REL = url("github.com")
 
 
-def release_json(tag="v0.3.0", draft=False, prerelease=False, names=None, base=REL):
+def release_json(tag="v99.0.0", draft=False, prerelease=False, names=None, base=REL):
     names = names if names is not None else [
-        "PS2RC_Converter_0.3.0_win64.zip", "PS2RC_Converter_0.3.0_win64.zip.sha256",
-        "PS2RC_Converter_0.3.0_macos-arm64.dmg", "PS2RC_Converter_0.3.0_macos-arm64.dmg.sha256",
-        "PS2RC_Converter_0.3.0_linux-x86_64.AppImage", "PS2RC_Converter_0.3.0_linux-x86_64.AppImage.sha256",
-        "PS2RC_Converter_0.3.0_sources.zip"]
+        "PS2RC_Converter_99.0.0_win64.zip", "PS2RC_Converter_99.0.0_win64.zip.sha256",
+        "PS2RC_Converter_99.0.0_macos-arm64.dmg", "PS2RC_Converter_99.0.0_macos-arm64.dmg.sha256",
+        "PS2RC_Converter_99.0.0_linux-x86_64.AppImage", "PS2RC_Converter_99.0.0_linux-x86_64.AppImage.sha256",
+        "PS2RC_Converter_99.0.0_sources.zip"]
     return {"tag_name": tag, "draft": draft, "prerelease": prerelease, "body": "notes",
             "html_url": "https://github.com/SandstoneDev/PS2RC/releases/tag/" + tag,
             "assets": [{"name": n, "browser_download_url": base + n, "size": 10} for n in names]}
@@ -74,29 +74,29 @@ class Opener:
 # ------------------------------------------------------------------------------------------------ pure parts
 def test_version_compare():
     assert updater.parse_version("v0.2.1") == (0, 2, 1) == updater.parse_version("0.2.1")
-    for bad in ("v0.3", "0.3.0-rc1", "latest", "", None, "v1.2.3.x"):
+    for bad in ("v0.3", "99.0.0-rc1", "latest", "", None, "v1.2.3.x"):
         assert updater.parse_version(bad) is None
     assert updater.is_newer("v0.2.2", "0.2.1") and updater.is_newer("v0.10.0", "0.9.9")
     assert updater.is_newer("v1.0.0", "0.99.99")
     assert not updater.is_newer("v0.2.1", "0.2.1") and not updater.is_newer("v0.2.0", "0.2.1")
-    assert not updater.is_newer("v0.3.0-beta", "0.2.1")
+    assert not updater.is_newer("v99.0.0-beta", "0.2.1")
 
 
 def test_drafts_prereleases_and_older_ignored():
     assert updater.evaluate(release_json(draft=True), "0.2.1", "win") is None
     assert updater.evaluate(release_json(prerelease=True), "0.2.1", "win") is None
     assert updater.evaluate(release_json(tag="v0.2.1"), "0.2.1", "win") is None
-    assert updater.evaluate(release_json(tag="v0.3.0-rc1"), "0.2.1", "win") is None
+    assert updater.evaluate(release_json(tag="v99.0.0-rc1"), "0.2.1", "win") is None
     assert updater.evaluate(["not", "a", "dict"], "0.2.1", "win") is None
 
 
-@pytest.mark.parametrize("plat,name", [("win", "PS2RC_Converter_0.3.0_win64.zip"),
-                                       ("mac", "PS2RC_Converter_0.3.0_macos-arm64.dmg"),
-                                       ("linux", "PS2RC_Converter_0.3.0_linux-x86_64.AppImage")])
+@pytest.mark.parametrize("plat,name", [("win", "PS2RC_Converter_99.0.0_win64.zip"),
+                                       ("mac", "PS2RC_Converter_99.0.0_macos-arm64.dmg"),
+                                       ("linux", "PS2RC_Converter_99.0.0_linux-x86_64.AppImage")])
 def test_asset_per_platform(plat, name):
     r = updater.evaluate(release_json(), "0.2.1", plat)
-    assert r.version == "0.3.0" and r.asset["name"] == name and r.sha_asset["name"] == name + ".sha256"
-    assert r.asset["url"] == REL + name and r.page.endswith("/releases/tag/v0.3.0")
+    assert r.version == "99.0.0" and r.asset["name"] == name and r.sha_asset["name"] == name + ".sha256"
+    assert r.asset["url"] == REL + name and r.page.endswith("/releases/tag/v99.0.0")
 
 
 def test_platform_names():
@@ -106,7 +106,7 @@ def test_platform_names():
 
 
 def test_foreign_asset_addresses_ignored():
-    for base in (url("github.com", "/Other/PS2RC/releases/download/v0.3.0/"), url("github.com", scheme="http"),
+    for base in (url("github.com", "/Other/PS2RC/releases/download/v99.0.0/"), url("github.com", scheme="http"),
                  url("github.com.evil.example"), url("evil.example"), url("github.com:8443"),
                  url("%s@%s" % ("user", "github.com")), url("github.com", DL_PATH + "../../x/")):
         r = updater.evaluate(release_json(base=base), "0.2.1", "win")
@@ -133,7 +133,7 @@ def test_check_is_quiet_offline_limit_bad():
     assert updater.check("0.2.1", Opener({updater.API_URL: b"<html>"}), "win") == (None, "bad")
     op = Opener({updater.API_URL: json.dumps(release_json()).encode()})
     rel, err = updater.check("0.2.1", op, "win")
-    assert err is None and rel.version == "0.3.0"
+    assert err is None and rel.version == "99.0.0"
     # exactly one request, to the API, with no data about the PC beyond the converter version
     assert [u for u, _h in op.seen] == [updater.API_URL]
     hdrs = {k.lower(): v for k, v in op.seen[0][1].items()}
@@ -151,7 +151,7 @@ def payload_release(data, sha_text, plat="win"):
 
 def test_sha256_ok(tmp_path):
     data = b"new converter" * 1000
-    rel, op = payload_release(data, "%s  %s\n" % (hashlib.sha256(data).hexdigest(), "PS2RC_Converter_0.3.0_win64.zip"))
+    rel, op = payload_release(data, "%s  %s\n" % (hashlib.sha256(data).hexdigest(), "PS2RC_Converter_99.0.0_win64.zip"))
     seen = []
     p = updater.download_release(rel, str(tmp_path), lambda d, t: seen.append((d, t)), opener=op)
     assert open(p, "rb").read() == data and os.path.basename(p) == rel.asset["name"]
@@ -161,12 +161,12 @@ def test_sha256_ok(tmp_path):
 
 def test_sha256_mismatch_and_missing_refused(tmp_path):
     data = b"tampered"
-    rel, op = payload_release(data, "%s  PS2RC_Converter_0.3.0_win64.zip\n" % ("0" * 64))
+    rel, op = payload_release(data, "%s  PS2RC_Converter_99.0.0_win64.zip\n" % ("0" * 64))
     with pytest.raises(updater.UpdateError) as e:
         updater.download_release(rel, str(tmp_path), opener=op)
     assert e.value.code == "sha" and os.listdir(tmp_path) == []
     # no .sha256 asset in the release
-    rel2 = updater.evaluate(release_json(names=["PS2RC_Converter_0.3.0_win64.zip"]), "0.2.1", "win")
+    rel2 = updater.evaluate(release_json(names=["PS2RC_Converter_99.0.0_win64.zip"]), "0.2.1", "win")
     with pytest.raises(updater.UpdateError) as e:
         updater.download_release(rel2, str(tmp_path), opener=Opener({}))
     assert e.value.code == "nosha"
@@ -208,7 +208,7 @@ def make_zip(path, members):
                                  "Z:evil.txt", "PS2RC_Converter\\..\\..\\evil.txt", "a/b:c.txt"])
 def test_zip_traversal_refused(tmp_path, bad):
     z = make_zip(tmp_path / "u.zip", [("PS2RC_Converter/app/x.py", b"ok"), (bad, b"evil")])
-    dest = tmp_path / "out" / "PS2RC_Converter_0.3.0"
+    dest = tmp_path / "out" / "PS2RC_Converter_99.0.0"
     (tmp_path / "out").mkdir()
     with pytest.raises(updater.UpdateError) as e:
         updater.safe_extract(z, str(dest))
@@ -236,26 +236,26 @@ def test_install_next_to_the_running_folder(tmp_path, monkeypatch):
     z = make_zip(tmp_path / "u.zip", [("PS2RC_Converter/" + updater.BUNDLE_EXE, b"new exe"),
                                       ("PS2RC_Converter/app/gui/run_gui.py", b"print()")])
     before = sorted(os.listdir(cur))
-    new = updater.install_zip(z, str(cur), "0.3.0")
-    assert new == str(parent / "PS2RC_Converter_0.3.0")
+    new = updater.install_zip(z, str(cur), "99.0.0")
+    assert new == str(parent / "PS2RC_Converter_99.0.0")
     assert open(os.path.join(new, updater.BUNDLE_EXE), "rb").read() == b"new exe"
     assert updater.new_exe(new) and os.path.isfile(os.path.join(new, "app", "gui", "run_gui.py"))
     # the running folder and the player's files are untouched
     assert sorted(os.listdir(cur)) == before and (cur / updater.BUNDLE_EXE).read_bytes() == b"old exe"
     # a second install never overwrites the first
-    assert updater.install_zip(z, str(cur), "0.3.0") == str(parent / "PS2RC_Converter_0.3.0_2")
+    assert updater.install_zip(z, str(cur), "99.0.0") == str(parent / "PS2RC_Converter_99.0.0_2")
     # from a checkout (no bundle): into Downloads
     dl = tmp_path / "home" / "Downloads"
     dl.mkdir(parents=True)
     monkeypatch.setattr(updater, "downloads_dir", lambda: str(dl))
-    assert updater.install_zip(z, None, "0.3.0") == str(dl / "PS2RC_Converter_0.3.0")
+    assert updater.install_zip(z, None, "99.0.0") == str(dl / "PS2RC_Converter_99.0.0")
 
 
 def test_settings_helpers():
     rel = updater.evaluate(release_json(), "0.2.1", "win")
     assert updater.should_check_at_start({}) and not updater.should_check_at_start({"update_check": False})
-    assert updater.should_show(rel, {}) and not updater.should_show(rel, {"update_skip": "0.3.0"})
-    assert updater.should_show(rel, {"update_skip": "0.3.0"}, manual=True)
+    assert updater.should_show(rel, {}) and not updater.should_show(rel, {"update_skip": "99.0.0"})
+    assert updater.should_show(rel, {"update_skip": "99.0.0"}, manual=True)
     assert updater.should_show(rel, {"update_skip": "0.2.9"}) and not updater.should_show(None, {})
 
 
@@ -300,7 +300,7 @@ def test_check_at_start_setting_respected(gui):
     assert pump(qapp, lambda: app.update_banner is not None)
     assert calls == [ps2rc_gui.VERSION]
     parts = app.update_banner.parts
-    assert "0.3.0" in parts["text"].text()
+    assert "99.0.0" in parts["text"].text()
     for k in ("upd.install", "upd.notes", "upd.later", "upd.skip"):
         assert parts[k].text() == i18n_tr(k)
     # the banner survives a page change; Later hides it for this session
@@ -311,7 +311,7 @@ def test_check_at_start_setting_respected(gui):
     from PySide6.QtGui import QDesktopServices
     monkeypatch.setattr(QDesktopServices, "openUrl", lambda u: opened.append(u.toString()))
     parts["upd.notes"].click()
-    assert opened == ["https://github.com/SandstoneDev/PS2RC/releases/tag/v0.3.0"]
+    assert opened == ["https://github.com/SandstoneDev/PS2RC/releases/tag/v99.0.0"]
     parts["upd.later"].click()
     assert app.update_banner is None
     app.show_page("home")
@@ -332,7 +332,7 @@ def test_skipped_version_respected(gui):
     assert pump(qapp, lambda: app.update_banner is not None)
     app.update_banner.parts["upd.skip"].click()
     assert app.update_banner is None
-    assert ps2rc_gui.load_settings(app.settings_path)["update_skip"] == "0.3.0"
+    assert ps2rc_gui.load_settings(app.settings_path)["update_skip"] == "99.0.0"
     app.update_rel = None
     app.check_updates()                               # automatic: the skipped version stays hidden
     pump(qapp, lambda: not app._update_busy, 2)
@@ -384,7 +384,7 @@ def test_download_and_install_flow(gui):
     assert app.update_dialog is not None
     assert pump(qapp, lambda: offers)
     text, exe, folder = offers[0]
-    assert folder == str(tmp / "apps" / "PS2RC_Converter_0.3.0") and exe == os.path.join(folder, updater.BUNDLE_EXE)
+    assert folder == str(tmp / "apps" / "PS2RC_Converter_99.0.0") and exe == os.path.join(folder, updater.BUNDLE_EXE)
     assert folder in text and str(cur) in text and app.update_dialog is None
     # a bad checksum: a warning, nothing unpacked
     warned = []
@@ -393,4 +393,4 @@ def test_download_and_install_flow(gui):
     app._update_download()
     assert pump(qapp, lambda: warned)
     assert warned[0] == i18n_tr("upd.err.sha") and len(offers) == 1
-    assert sorted(os.listdir(tmp / "apps")) == ["PS2RC_Converter", "PS2RC_Converter_0.3.0"]
+    assert sorted(os.listdir(tmp / "apps")) == ["PS2RC_Converter", "PS2RC_Converter_99.0.0"]

@@ -175,11 +175,8 @@ static int kcall(int (*fn)(uint32_t, uint32_t))
     return ps2rc_kcall((void *)fn, &a);
 }
 
-static int is_emulator(void)
-{
-    int out = 0;
-    return sceIoDevctl("kemulator:", 0x00000003, NULL, 0, &out, sizeof out) >= 0;
-}
+int hle_psp_is_emulator(void);
+static int is_emulator(void) { return hle_psp_is_emulator(); }
 
 int hle_me_start(void (*work)(volatile HleMeHdr *ctl), volatile HleMeHdr *ctl, void *region, uint32_t region_bytes,
                  uint32_t stack_bytes, char *why, int why_n)
@@ -312,6 +309,8 @@ static int power_cb(int unknown, int flags, void *arg)
     return 0;
 }
 
+static SceUID pw_thread = -1;
+static volatile int pw_quit;
 static int power_thread(SceSize args, void *argp)
 {
     (void)args; (void)argp;
@@ -319,7 +318,8 @@ static int power_thread(SceSize args, void *argp)
     pw_status = cb < 0 ? cb : scePowerRegisterCallback(-1, cb);
     if (pw_status >= 0) pw_slot = pw_status;                  /* -1 asks for a free slot: the result is its number */
     if (pw_status < 0 && cb >= 0) { pw_status = scePowerRegisterCallback(0, cb); if (pw_status >= 0) pw_slot = 0; }
-    sceKernelSleepThreadCB();
+    while (!pw_quit) sceKernelSleepThreadCB();
+    if (cb >= 0) return sceKernelDeleteCallback(cb);
     return 0;
 }
 
@@ -329,6 +329,7 @@ int hle_me_power_init(void)
     pw_status = 0x7FFFFFFF;                                  /* starting */
     SceUID th = sceKernelCreateThread("ps2rc_me_pwr", power_thread, 0x11, 0x1000, 0, NULL);
     if (th < 0 || sceKernelStartThread(th, 0, NULL) < 0) { pw_status = th < 0 ? th : -1; return pw_status; }
+    pw_thread = th;
     for (int i = 0; i < 20 && pw_status == 0x7FFFFFFF; i++) sceKernelDelayThread(1000);
     return pw_status;
 }
@@ -340,9 +341,21 @@ int hle_me_power_init(void)
 int hle_me_power_shutdown(int *lock_held)
 {
     *lock_held = g_lock_rc == 0;
-    if (pw_slot < 0) return 0x7FFFFFFF;
-    int r = scePowerUnregisterCallback(pw_slot);
+    int r = pw_slot < 0 ? 0x7FFFFFFF : scePowerUnregisterCallback(pw_slot);
+    if (r < 0) return r;
     pw_slot = -1;
+    if (pw_thread >= 0) {
+        pw_quit = 1;
+        int wake = sceKernelWakeupThread(pw_thread);
+        if (wake < 0) return wake;
+        SceUInt timeout = 500000;
+        int join = sceKernelWaitThreadEnd(pw_thread, &timeout);
+        if (join < 0) return join;
+        if (sceKernelGetThreadExitStatus(pw_thread) < 0) return -1;
+        int del = sceKernelDeleteThread(pw_thread);
+        if (del < 0) return del;
+        pw_thread = -1;
+    }
     return r;
 }
 

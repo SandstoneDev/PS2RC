@@ -14,6 +14,7 @@ from . import disc as discmod
 from . import manifest as mf
 from . import modules as modmod
 from .build import BuildOptions, Builder
+from .audience import AUDIENCES, resolve_audience
 from .estimate import estimate, check_disk
 from .identify import IdentifyError, identify
 from .recipe import Recipe, RecipeError
@@ -44,17 +45,30 @@ def code_hash(repo):
     return fingerprint(parts)
 
 
-def runtime_fingerprint(repo, pack, profile=None):
+def runtime_fingerprint(repo, pack, profile=None, audience="general-psp", guard_assets=None, output_format="eboot"):
     """What the program is built from: the translator, the runtime sources, the pack (its files and recipe; not its
     tests). Stored in the folder's manifest: a different value = the update rebuilds the program."""
     return fingerprint(code_hash(repo), [tree_hash(os.path.join(repo, d)) for d in
                                          ("hle", "runtime", "audio", "psp_exc", "src/hle", "src/runtime",
                                           "lib")],
-                       tree_hash(pack.dir, skip_dirs=("__pycache__", ".git", ".pytest_cache", "tests")), profile)
+                       tree_hash(pack.dir, skip_dirs=("__pycache__", ".git", ".pytest_cache", "tests")), profile, audience,
+                       output_format, "bundle-v1", tree_hash(guard_assets or os.path.join(repo, "assets", "physical_guard_assets.h"))
+                       if audience == "physical-psp" else None)
+
+
+OUTPUT_FORMATS = ("eboot",)                          # the converter makes a game folder only (no ISO image)
 
 
 class Options:
     def __init__(self, source, out, **kw):
+        self.output_format = kw.get("output_format") or "eboot"
+        if self.output_format not in OUTPUT_FORMATS:
+            raise ValueError("unknown output format: %r" % self.output_format)
+        self.artifact_path = kw.get("artifact_path")
+        self.audience = kw.get("audience")
+        if self.audience is not None and self.audience not in AUDIENCES:
+            raise ValueError("unknown build audience: %r" % self.audience)
+        self.guard_assets = kw.get("guard_assets")
         self.source = source
         self.out = out
         self.work = kw.get("work")
@@ -70,7 +84,7 @@ class Options:
         self.toolchain_prefer = kw.get("toolchain_prefer")
         self.allow_docker_pull = kw.get("allow_docker_pull", False)
         self.layout = kw.get("layout")
-        self.splash = kw.get("splash", True)
+        self.splash = kw.get("splash", False)
         self.build_num = kw.get("build_num", 0)
         self.iso_meta = kw.get("iso_meta", "synthetic")
         self.disc_id = kw.get("disc_id")
@@ -178,6 +192,9 @@ class Conversion:
 
     def _run(self):
         o, p = self.o, self.p
+        self.native_upgrade_required = False
+        self.migration_legacy = None
+        self.preserve_legacy_sources = False
         t_all = time.time()
         if not hostpaths.is_ascii(self.repo):
             raise ConvertError("install_path", "the converter is in %s: its path has letters other than plain A-Z, "
@@ -185,6 +202,28 @@ class Conversion:
                                "move the whole converter folder to a plain path, e.g. PS2RC_Converter at the top "
                                "of a drive, and start "
                                "it from there")
+        if o.update and o.folder:
+            from . import artifacts
+            previous = mf.load(o.folder)
+            if previous:
+                o.output_format = (previous.get("options") or {}).get("output_format", "eboot")
+            if artifacts.is_iso(o.folder):
+                if previous is None:
+                    raise ConvertError("update", "the ISO has no supported PS2RC converter manifest")
+                self.previous_iso = os.path.abspath(o.folder)
+                o.output_format = "iso"
+                if not (o.source and os.path.exists(o.source)):
+                    plan = artifacts.plan_update(self.previous_iso, progress=p, repo=self.repo,
+                                                 audience=o.audience, guard_assets=o.guard_assets)
+                    if o.dry_run:
+                        return {"plan": plan.to_dict(), "plan_text": plan.text(), "plan_obj": plan,
+                                "report": plan.report.to_dict()}
+                    if plan.needs_disc or o.settings or o.cfg or o.title:
+                        raise ConvertError("update", "this ISO update needs the disc image",
+                                           "give your PS2 disc image; the previous ISO remains unchanged")
+                    return {"folder": os.path.dirname(self.previous_iso), "artifact_path": self.previous_iso,
+                            "artifact_type": "iso", "update": {"written": 0, "rewritten": 0, "discless": True,
+                                                                   "report": plan.report.to_dict()}}
         if o.update and not (o.source and os.path.exists(o.source)):
             return self._run_discless()                     # repair without the disc image (cfg files only)
         dev_analysis = None
@@ -203,10 +242,12 @@ class Conversion:
         except IdentifyError as e:
             raise ConvertError(e.code, e.message, e.hint)
         self.ident, self.pack = ident, ident.pack
+        self._preflight_legacy_upgrade()
         os.makedirs(o.out, exist_ok=True)                   # only for a disc that was accepted
         self._setup_env(self.pack.name)
         p.open_log(self.log)
         self.recipe = Recipe(self.pack, dev_analysis)
+        self._resolve_audience()
         self.translation = os.path.abspath(o.translation) if o.translation else self.pack.path("build.translation")
         p.info("disc: %s (%s), %s version %s, %s; boot program %s, %d bytes, SHA-256 %s"
                % (self.disc.label, self.disc.kind, ident.serial, ident.version, ident.region, ident.boot,
@@ -218,8 +259,7 @@ class Conversion:
         if not self.recipe.get("convert.translate"):
             raise ConvertError("pack", "pack %s has no conversion recipe ([convert] in pack.toml or convert.toml)"
                                % self.pack.name, "this pack cannot be converted by this converter version")
-        self.folder_dir = os.path.abspath(o.folder) if getattr(o, "folder", None) else self._default_folder_dir()
-        self.folder = os.path.basename(self.folder_dir)
+        self._setup_output()
         self.md5cache = Md5Cache(os.path.join(self.work, "stage_md5.json"))
         vw = o.verify_writes if o.verify_writes is not None else bool(o.update)
         self.stager = Stager(self.disc, self.recipe, self.folder_dir, p, self.md5cache, verify_writes=vw)
@@ -254,7 +294,7 @@ class Conversion:
         est = estimate(self)
         p.info(est["text"])
         self.result["estimate"] = est
-        check_disk(est, self.folder_dir, self.work)
+        check_disk(est, self.artifact_path if o.output_format == "iso" else self.folder_dir, self.work)
         if o.estimate_only:
             return self.result
         # 2..
@@ -292,13 +332,209 @@ class Conversion:
         self._stage(eboot, prx)
         self._movies()
         self._verify()
+        if o.output_format == "iso":
+            self._package_iso()
         total = time.time() - t_all
-        p.info("DONE in %.0f s. Copy the folder %s to PSP/GAME/ on the memory stick." % (total, self.folder_dir))
-        self.result.update(folder=self.folder_dir, seconds=total)
+        artifact = self.artifact_path if o.output_format == "iso" else self.folder_dir
+        p.info("DONE in %.0f s. Copy %s to %s on the memory stick." % (
+            total, artifact, "ISO/" if o.output_format == "iso" else "PSP/GAME/"))
+        self.result.update(folder=self.folder_dir, artifact_path=artifact, artifact_type=o.output_format, seconds=total)
         with open(os.path.join(self.work, "result.json"), "w") as f:
             json.dump(self.result, f, indent=1, default=str)
         self._clean_work()
         return self.result
+
+    def _setup_output(self):
+        """Choose a real output artifact; ISO data lives only in an owned work stage."""
+        from . import artifacts
+        o = self.o
+        if o.update and not o.folder:
+            candidate = self._default_folder_dir()
+            previous = mf.load(candidate)
+            if previous:
+                o.folder = candidate
+                o.output_format = (previous.get("options") or {}).get("output_format", "eboot")
+            elif os.path.isdir(o.out):
+                for name in sorted(os.listdir(o.out)):
+                    path = os.path.join(o.out, name)
+                    m = mf.load(path) if artifacts.is_iso(path) else None
+                    if m and ((m.get("game") or {}).get("serial"), (m.get("game") or {}).get("version")) == (
+                            self.ident.serial, self.ident.version):
+                        self.previous_iso, o.folder, o.output_format = os.path.abspath(path), path, "iso"
+                        break
+        if o.output_format == "eboot":
+            self.folder_dir = os.path.abspath(o.folder) if o.folder else self._default_folder_dir()
+            self.folder = os.path.basename(self.folder_dir)
+            self.artifact_path = self.folder_dir
+            return
+        import hashlib
+        out = os.path.realpath(os.path.abspath(o.out))
+        serial = self.ident.serial or self.pack.get("id.serial")
+        path = getattr(self, "previous_iso", None) or o.artifact_path or o.folder or os.path.join(out, default_folder(serial) + ".iso")
+        if not os.path.isabs(path):
+            path = os.path.join(out, path)
+        path = os.path.realpath(os.path.abspath(path))
+        try:
+            within_output = os.path.commonpath((out, path)) == out
+        except ValueError:                                  # different Windows drives
+            within_output = False
+        if not path.lower().endswith(".iso") or not within_output or os.path.isdir(path):
+            raise ConvertError("output", "ISO artifact_path must be an .iso file within the selected output directory")
+        if o.clean_work:
+            try:
+                within_work = os.path.commonpath((os.path.realpath(self.work), path)) == os.path.realpath(self.work)
+            except ValueError:
+                within_work = False
+            if within_work:
+                raise ConvertError("output", "ISO output cannot be inside a work directory selected for --clean-work")
+        self.iso_replace = bool(o.update)
+        if os.path.exists(path) and not o.update:
+            old = mf.load(path)
+            game = (old or {}).get("game") or {}
+            if (game.get("serial"), game.get("version"), ((old or {}).get("disc") or {}).get("boot_sha256")) != (
+                    self.ident.serial, self.ident.version, self.ident.elf_sha256):
+                raise ConvertError("output", "the ISO already exists: %s" % path,
+                                   "choose another artifact name or use update for an existing PS2RC image")
+            self.iso_replace = True
+        self.artifact_path = path
+        tag = hashlib.sha256(path.encode("utf-8")).hexdigest()[:16]
+        self.folder_dir = os.path.join(self.work, "iso_stage", tag)
+        self.folder = os.path.splitext(os.path.basename(path))[0]
+        if getattr(self, "previous_iso", None):
+            try:
+                artifacts.preserved_settings(self.previous_iso, self.folder_dir)
+            except (OSError, ValueError) as e:
+                raise ConvertError("update", str(e), "the previous ISO is preserved; checked settings are required") from e
+
+    def _legacy_folder_locator(self, folder, previous):
+        name = os.path.basename(os.path.normpath(folder))
+        owned = bool(previous and isinstance(previous.get("converter"), str) and
+                     isinstance(previous.get("pack"), dict) and previous["pack"].get("name"))
+        if (not name or name in (".", "..") or any(ord(c) < 32 or ord(c) == 127 or c in ":/\\" for c in name)):
+            raise ConvertError("migration", "invalid legacy game-folder component")
+        if not name.startswith("PS2RC_") and not owned:
+            raise ConvertError("migration", "automatic migration of a renamed folder requires a manifest-owned PS2RC game folder")
+        legacy = "ms0:/PSP/GAME/" + name + "/"
+        try:
+            if len((legacy + "EBOOT.PBP").encode("utf-8")) >= 256:
+                raise ValueError("the PSP executable path would exceed its supported length")
+        except (UnicodeError, ValueError) as e:
+            raise ConvertError("migration", str(e)) from e
+        return legacy, owned
+
+    def _preflight_legacy_upgrade(self):
+        """Read-only preflight before creating work/output files; keep legacy data in place."""
+        if not self.o.update:
+            return
+        from . import artifacts
+        folder = os.path.abspath(self.o.folder) if self.o.folder else self._default_folder_dir()
+        if artifacts.is_iso(folder) or not os.path.isdir(folder):
+            return
+        previous = mf.load(folder)
+        if (previous or {}).get("options", {}).get("output_format", "eboot") == "iso":
+            return
+        self.preserve_legacy_sources = True
+        if not (previous or {}).get("bundle"):
+            self.migration_legacy, _owned = self._legacy_folder_locator(folder, previous)
+            self.native_upgrade_required = True
+
+    def _bundle_enabled(self):
+        # Owner: every new or updated runtime automatically offers native migration.
+        return True
+
+    def _bundle_files(self, eboot):
+        if not self._bundle_enabled():
+            return {}
+        from . import bundle
+        from ps2rc.pbp import Pbp, Sfo
+        p = Pbp.read(eboot)
+        title = Sfo.parse(p["PARAM.SFO"]).get("TITLE")
+        serial = self.ident.serial or self.pack.get("id.serial")
+        self._check_bundle_icon(p)
+        legacy = "ms0:/PSP/GAME/" + default_folder(serial) + "/"
+        self_legacy = False
+        if self.o.update and self.o.output_format == "eboot":
+            previous = getattr(self, "old_manifest", None) or {}
+            if previous.get("bundle"):
+                legacy = previous["bundle"].get("legacy") or legacy
+            elif self.migration_legacy:
+                legacy = self.migration_legacy
+            current, owned = self._legacy_folder_locator(self.folder_dir, previous)
+            # Match runtime/FAT ASCII folding, without changing UTF-8 spelling.
+            self_legacy = owned and isinstance(legacy, str) and legacy.encode("utf-8").lower() == current.encode("utf-8").lower()
+        try:
+            self.bundle_info = bundle.identity(self.pack.name, serial, self.ident.version, self.ident.elf_sha256)
+            boot = bundle.descriptor(self.bundle_info, title, legacy, self_legacy=self_legacy)
+            self.bundle_info["legacy"] = legacy
+        except ValueError as e:
+            raise ConvertError("bundle", str(e), "choose a valid title and supported legacy game locator") from e
+        return {"BOOT.CFG": boot, "SAVEICON.PNG": p["ICON0.PNG"]}
+
+    def _check_bundle_icon(self, p):
+        if self._bundle_enabled() and (not p["ICON0.PNG"] or len(p["ICON0.PNG"]) > 256 * 1024):
+            raise ConvertError("assets", "native savedata requires the final game ICON0.PNG to be nonempty and at most 256 KiB",
+                               "choose a smaller game icon; game and savedata icons must remain byte-identical")
+
+    def _iso_asset_names(self):
+        names = {n for n in self._expected_files() if not n.startswith("movies/")} | {"BOOT.CFG", "SAVEICON.PNG"}
+        missing = [n for n in names if n != "ps2rc_exc.prx" and
+                   not os.path.isfile(os.path.join(self.folder_dir, n.replace("/", os.sep)))]
+        if missing:
+            raise ConvertError("iso", "required immutable package assets missing: " + ", ".join(sorted(missing)[:8]))
+        # Only the movie converter's explicit names, not an arbitrary output-folder walk.
+        if self._movies_planned():
+            for name in self.recipe.get("stage.movies", []):
+                stem = os.path.splitext(os.path.basename(name))[0]
+                for ext in (".pmf", ".wav"):
+                    names.add("movies/" + stem + ext)
+        return {n for n in names if os.path.isfile(os.path.join(self.folder_dir, n.replace("/", os.sep)))}
+
+    def _package_iso(self):
+        from . import psp_iso
+        from .audience import verify_pbp_audience, verify_runtime_audience
+        from ps2rc.pbp import Pbp, Sfo
+        pbp = os.path.join(self.folder_dir, "EBOOT.PBP")
+        verify_pbp_audience(pbp, self.o.audience)
+        p = Pbp.read(pbp)
+        psp_iso.validate_prx(p["DATA.PSP"])
+        sfo = Sfo.parse(p["PARAM.SFO"])
+        assets = []
+        for name in sorted(self._iso_asset_names()):
+            role = ("descriptor" if name == "BOOT.CFG" else "saveicon" if name == "SAVEICON.PNG" else
+                    "boot" if name == "EBOOT.PBP" or name == self.ident.boot else
+                    "disc" if name.startswith("disc/") else "movie" if name.startswith("movies/") else
+                    "module" if name.endswith(".prx") else "config" if name in self._cfg_files(self._movies_planned()) else
+                    "metadata")
+            assets.append(psp_iso.Asset(name, os.path.join(self.folder_dir, name.replace("/", os.sep)), role))
+        fp = fingerprint("psp-iso-v1", [(a.logical, sha_file(a.source), a.role) for a in assets],
+                         self.o.audience, {k: v for k, v in self.package_manifest.items() if k != "written"})
+        if self.rec.valid("iso", fp):
+            try:
+                result = psp_iso.inspect_iso(self.artifact_path)
+                final = psp_iso.read_iso_file(self.artifact_path, "PSP_GAME/SYSDIR/EBOOT.BIN")
+                verify_runtime_audience(final, self.o.audience)
+                if final != p["DATA.PSP"]:
+                    raise ValueError("cached ISO boot differs from selected PRX")
+            except (OSError, ValueError, ConvertError):
+                self.rec.forget("iso")
+                self.p.warn("cached ISO failed verification; rebuilding from the checked stage")
+            else:
+                self.result["iso"] = {k: result[k] for k in ("bytes", "sha256", "profile")}
+                return
+        try:
+            os.makedirs(os.path.dirname(self.artifact_path), exist_ok=True)
+            result = psp_iso.build_iso(pbp, assets, self.artifact_path, disc_id=sfo.get("DISC_ID"),
+                                      title=sfo.get("TITLE"), version=sfo.get("DISC_VERSION", "1.00"),
+                                      system_version=sfo.get("PSP_SYSTEM_VER", "6.00"),
+                                      extra_manifest={"conversion": self.package_manifest}, replace=self.iso_replace)
+            final = psp_iso.read_iso_file(self.artifact_path, "PSP_GAME/SYSDIR/EBOOT.BIN")
+            verify_runtime_audience(final, self.o.audience)
+            if final != p["DATA.PSP"]:
+                raise ValueError("final ISO boot differs from selected PRX")
+        except (OSError, ValueError) as e:
+            raise ConvertError("iso", str(e), "the previous image remains untouched") from e
+        self.rec.save("iso", fp, [self.artifact_path], 0)
+        self.result["iso"] = {k: result[k] for k in ("bytes", "sha256", "profile")}
 
     def _clean_work(self):
         """After a finished conversion: the work folder's pure temporaries go (the copies of the translation that
@@ -330,6 +566,11 @@ class Conversion:
         folder = os.path.abspath(o.folder) if getattr(o, "folder", None) else None
         if not folder and o.out and os.path.isdir(o.out):
             for n in sorted(os.listdir(o.out)):
+                from . import artifacts
+                candidate = os.path.join(os.path.abspath(o.out), n)
+                if artifacts.is_iso(candidate) and artifacts.load(candidate):
+                    o.folder = candidate
+                    return self._run()
                 if os.path.isfile(os.path.join(o.out, n, mf.MANIFEST)):
                     folder = os.path.join(os.path.abspath(o.out), n)
                     break
@@ -348,6 +589,7 @@ class Conversion:
         self.ident = SimpleNamespace(serial=g.get("serial"), version=g.get("version"), region=g.get("region"),
                                      boot=d.get("boot") or "", elf_sha256=d.get("boot_sha256"))
         self.recipe = Recipe(pack, None)
+        self._resolve_audience()
         self.old_manifest = m
         p.info("update without the disc image: %s (%s %s, made by converter %s)" % (
             folder, g.get("serial"), g.get("version"), m.get("converter")))
@@ -360,7 +602,7 @@ class Conversion:
         for nm, (text, kind) in files.items():
             exp[nm] = (kind, hashlib.sha256(text.encode("utf-8")).hexdigest())
         cur = {"converter": VERSION, "runtime": runtime_fingerprint(self.repo, pack, (m.get("options") or {})
-                                                                    .get("profile"))}
+                                                                    .get("profile"), o.audience, o.guard_assets)}
         plan = mf.plan_from(rep, exp, cur)
         plan.notes.append("no disc image given: only what needs no disc can be repaired")
         if o.dry_run:
@@ -392,7 +634,8 @@ class Conversion:
         mf.write(folder, m)
         mf.write_md5_list(folder, m)
         p.info("update without the disc: %s written (%s)" % (len(written), ", ".join(written) or "nothing to do"))
-        self.result.update(folder=folder, update={"written": st.written, "rewritten": st.rewritten,
+        self.result.update(folder=folder, artifact_path=folder, artifact_type="eboot",
+                           update={"written": st.written, "rewritten": st.rewritten,
                                                   "report": rep.to_dict(), "discless": True})
         return self.result
 
@@ -481,7 +724,8 @@ class Conversion:
 
     def _runtime_fp(self):
         if getattr(self, "_rt_fp", None) is None:
-            self._rt_fp = runtime_fingerprint(self.repo, self.pack, self._profile()[0])
+            self._rt_fp = runtime_fingerprint(self.repo, self.pack, self._profile()[0], self.o.audience,
+                                              self.o.guard_assets, output_format=self.o.output_format)
         return self._rt_fp
 
     def _expected_files(self):
@@ -490,6 +734,8 @@ class Conversion:
         boot_name = self.pack.get("id.boot_elf") or os.path.basename(self.ident.boot)
         for r in ("EBOOT.PBP", "discmap.txt", "iso_meta.bin", "disc_files.txt", "README_PS2RC.txt"):
             exp[r] = ("generated", None)
+        if self._bundle_enabled():
+            exp.update({"BOOT.CFG": ("generated", None), "SAVEICON.PNG": ("generated", None)})
         exp[boot_name] = ("game_data", None)
         if self.o.prx != "skip":
             exp["ps2rc_exc.prx"] = ("generated", None)
@@ -538,11 +784,17 @@ class Conversion:
         plan.notes.append(hostpaths.tools_line(self.repo, self.o.ffmpeg))
         if self.o.dry_run:
             return plan
+        if self.native_upgrade_required:
+            # Never attach a descriptor to an executable kept from an old runtime.
+            for name in ("prepare", "compile", "link", "eboot", "stage"):
+                self.rec.forget(name)
         if old:
             bad = set(rep.missing) | set(rep.corrupt)
             self.stager.trust = {os.path.normcase(os.path.abspath(os.path.join(fd, r.replace("/", os.sep))))
                                  for r in old["files"] if r not in bad}
             for r in rep.corrupt:                       # damaged copies go; the stage writes them again
+                if self.preserve_legacy_sources:
+                    continue
                 if r in dict(moves):                    # an edited old-name file: kept as .old by the stage
                     continue
                 try:
@@ -705,16 +957,23 @@ class Conversion:
         self._step_end("modules", t0, False)
         return made
 
+    def _resolve_audience(self):
+        try:
+            self.o.audience = resolve_audience(self.o.audience, self.pack.get("build.release_policy"))
+        except ValueError as e:
+            raise ConvertError("options", str(e), "check the selected pack policy and private QA audience") from e
+
     def _build_options(self):
         r = self.recipe
-        return BuildOptions(profile=self._profile()[1], build_num=int(self.o.build_num), splash=bool(self.o.splash),
+        return BuildOptions(audience=self.o.audience, guard_assets=self.o.guard_assets or os.path.join(self.repo, "assets", "physical_guard_assets.h"), profile=self._profile()[1], build_num=int(self.o.build_num), splash=bool(self.o.splash),
                             audio_model=bool(r.get("convert.build.audio_model", True)) and self.o.audio != "none",
                             alias=self.pack.get("build.alias") or r.get("convert.build.alias", "call"),
                             y_hdr=self.pack.get("build.y_hdr", r.get("convert.build.y_hdr", "")),
                             y_gen=self.pack.get("build.y_gen", r.get("convert.build.y_gen", "")), jobs=int(self.o.jobs),
                             allow_gpl_libs=bool(getattr(self.o, "allow_gpl_libs", False)),
                             cold_opt=getattr(self.o, "cold_opt", "") or "",
-                            prebuilt=prebuilt_stores(getattr(self.o, "prebuilt", None)))
+                            prebuilt=prebuilt_stores(getattr(self.o, "prebuilt", None)),
+                            link_mode="prx" if self.o.output_format == "iso" else "exec")
 
     def _profile(self):
         """(name, table) of the pack build profile: Options.profile, else the pack's [convert] profile; None / "full"
@@ -766,8 +1025,10 @@ class Conversion:
 
     def _link(self):
         b = self.builder
-        fp = fingerprint("link", self.fp_compile, tree_hash(os.path.join(b.bdir, "obj")), self.tc.description)
-        elf, strip = os.path.join(b.bdir, "ps2rc.elf"), os.path.join(b.bdir, "ps2rc_strip.elf")
+        mode = b.opts.link_mode
+        fp = fingerprint("link", mode, self.fp_compile, tree_hash(os.path.join(b.bdir, "obj")), self.tc.description)
+        elf = os.path.join(b.bdir, "ps2rc_prx.elf" if mode == "prx" else "ps2rc.elf")
+        strip = os.path.join(b.bdir, "ps2rc.prx" if mode == "prx" else "ps2rc_strip.elf")
         self.fp_link = fp
         if self._cached("link", fp):
             return elf, strip
@@ -806,6 +1067,15 @@ class Conversion:
 
     def _eboot(self, strip):
         o = self.o
+        from .audience import verify_runtime_audience, verify_pbp_audience
+        # Check before cached packaging, too: the actual runtime must carry its guard.
+        verify_runtime_audience(open(strip, "rb").read(), o.audience)
+        if o.output_format == "iso":
+            from .psp_iso import validate_prx
+            try:
+                validate_prx(open(strip, "rb").read())
+            except ValueError as e:
+                raise ConvertError("eboot", str(e), "ISO requires the user PRX link mode") from e
         from ps2rc.pbp import Pbp, make_sfo, apply, check, blocking, PbpError
         title = o.title or self._profile()[1].get("title") or self.pack.get("id.psp_title") or self.folder
         digits = "".join(ch for ch in (self.ident.serial or "") if ch.isdigit())[:5]
@@ -816,12 +1086,15 @@ class Conversion:
         keep = self._old_assets() if o.update else {}
         if keep.get("title") and not o.title:
             title = keep["title"]
-        fp = fingerprint("eboot", sha_file(strip), title, disc_id, o.fit, sorted((k, sha_file(v) if isinstance(v, str)
+        fp = fingerprint("eboot", o.output_format, "bundle-icon-v1" if self._bundle_enabled() else None,
+                         sha_file(strip), title, disc_id, o.fit, sorted((k, sha_file(v) if isinstance(v, str)
                                                                                   else None) for k, v in
                                                                                  keep.get("files", {}).items()),
                          {k: (sha_file(v) if v and os.path.isfile(v) else v) for k, v in assets.items()})
         out = os.path.join(self.work, "EBOOT.PBP")
         if self._cached("eboot", fp):
+            verify_pbp_audience(out, o.audience)
+            self._check_bundle_icon(Pbp.read(out))
             return out
         t0 = time.time()
         p = Pbp()
@@ -846,11 +1119,16 @@ class Conversion:
             raise ConvertError("assets", str(e), "pick another picture / file, or leave that asset out")
         for n in notes:
             self.p.log("eboot: " + n)
+        if self._bundle_enabled() and not p["ICON0.PNG"]:
+            from ps2rc.pbp import placeholder
+            p["ICON0.PNG"] = placeholder.icon0("PS2RC")
+        self._check_bundle_icon(p)
         issues = check(p)
         stop = blocking(issues)
         if stop:
             raise ConvertError("eboot", "; ".join(i.message for i in stop))
         p.write(out)
+        verify_pbp_audience(out, o.audience)
         self.p.log("eboot: %s, title %r, DISC_ID %s, %d bytes" % (out, title, disc_id or "(pspsdk default)",
                                                                   os.path.getsize(out)))
         self._save("eboot", fp, [out], t0)
@@ -858,6 +1136,15 @@ class Conversion:
 
     def _old_assets(self):
         """Update: the menu assets and title of the folder's EBOOT.PBP (kept unless new ones are given)."""
+        if getattr(self, "previous_iso", None):
+            from . import artifacts
+            try:
+                old = artifacts.old_media(self.previous_iso, os.path.join(self.work, "assets_prev"))
+            except (OSError, ValueError) as e:
+                raise ConvertError("update", str(e), "cannot discard unreadable existing menu assets") from e
+            given = {"ICON0.PNG": "icon0", "ICON1.PMF": "icon1", "PIC0.PNG": "pic0", "PIC1.PNG": "pic1", "SND0.AT3": "snd0"}
+            old["files"] = {slot: path for slot, path in old["files"].items() if getattr(self.o, given[slot]) is None}
+            return old
         path = os.path.join(self.folder_dir, "EBOOT.PBP")
         out = {"files": {}}
         try:
@@ -984,17 +1271,33 @@ class Conversion:
                                "use --movies skip (the game starts without its intro movies)")
         self.movies_on = ok and o.movies != "skip"
         cfgs = self._cfg_files(self.movies_on)
+        bundle_files = self._bundle_files(eboot)
         boot_name = self.pack.get("id.boot_elf") or os.path.basename(self.ident.boot)
         sel = st.selection(o.audio if o.audio != "none" else None, self.ident.boot)
-        fp = fingerprint("stage", [(f.iso, f.size) for f in sel], sha_file(eboot), sha_file(prx) if prx else None,
+        fp = fingerprint("stage", self.folder_dir, o.output_format, bundle_files,
+                         [(f.iso, f.size) for f in sel], sha_file(eboot), sha_file(prx) if prx else None,
                          sorted((k, v[0]) for k, v in cfgs.items()), self.recipe.get("stage.replace"),
                          tree_hash(os.path.join(self.work, "iso_meta.bin")),
                          tree_hash(os.path.join(self.work, "discmap.txt")))
+        # Step records otherwise know file size only. Bootstrap identity/icon are
+        # small, so check their actual bytes before trusting a warm stage record.
+        for name, expected in bundle_files.items():
+            path = os.path.join(self.folder_dir, name)
+            try:
+                with open(path, "rb") as f:
+                    intact = f.read(len(expected) + 1) == expected
+            except OSError:
+                intact = False
+            if not intact:
+                self.rec.forget("stage")
+                break
         if self._cached("stage", fp):
             return
         t0 = time.time()
         os.makedirs(self.folder_dir, exist_ok=True)
         st.copy_file(eboot, "EBOOT.PBP")
+        for name, data in bundle_files.items():
+            st.write_bytes(name, data)
         st.copy_file(os.path.join(self.disc_dir, boot_name), boot_name)
         st.copy_file(os.path.join(self.work, "discmap.txt"), "discmap.txt")
         st.copy_file(os.path.join(self.work, "iso_meta.bin"), "iso_meta.bin")
@@ -1007,14 +1310,16 @@ class Conversion:
                 text = self._player_cfg_merged(name, text, moved_to.get(name))
             st.write_bytes(name, text.encode("utf-8"))
         self._cfg_migrate(moves)
-        files, total, lines = st.stage_disc(o.audio if o.audio != "none" else None, self.ident.boot)
+        files, total, lines = st.stage_disc(o.audio if o.audio != "none" else None, self.ident.boot,
+                                           prune=not self.preserve_legacy_sources)
         with open(os.path.join(self.folder_dir, "disc_files.txt"), "w", encoding="ascii", newline="\n") as f:
             f.write("# disc files staged under disc/ (path, size in bytes)\n")
             f.write("\n".join(lines) + "\n")
         self.p.log("stage: %d disc files, %.1f MB%s, cfg %s" % (
             len(files), total / 1e6, " (%d hard links to the disc folder)" % st.linked if st.linked else "",
             " + ".join(sorted(cfgs))))
-        self._save("stage", fp, [self.folder_dir + os.sep + "EBOOT.PBP", os.path.join(self.folder_dir, "disc")], t0)
+        self._save("stage", fp, [self.folder_dir + os.sep + "EBOOT.PBP", os.path.join(self.folder_dir, "disc")] +
+                   [os.path.join(self.folder_dir, name) for name in bundle_files], t0)
 
     def _cfg_migrate(self, moves):
         """The old-name files after their values went into the new names: the player's file is kept as <name>.old
@@ -1047,7 +1352,7 @@ class Conversion:
             ok, why = self.movies_possible()
             self.p.info("movies: skipped (%s); the game starts without its intro movies"
                         % ("--movies skip" if o.movies == "skip" else why))
-            if os.path.isdir(mdir):
+            if os.path.isdir(mdir) and not self.preserve_legacy_sources:
                 shutil.rmtree(mdir)
             self._step_end("movies", t0, False)
             return
@@ -1093,12 +1398,14 @@ class Conversion:
                 ov[n] = mf.hash_file(pth)[0]
         ci = dict(getattr(self, "cfg_info", None) or {})
         return {"converter": VERSION, "runtime": self._runtime_fp(),
+                "bundle": getattr(self, "bundle_info", None),
                 "pack": {"name": self.pack.name, "fingerprint": tree_hash(self.pack.dir)},
                 "game": {"serial": self.ident.serial, "version": self.ident.version, "region": self.ident.region},
                 "disc": {"boot": self.ident.boot, "boot_sha256": self.ident.elf_sha256, "overlays_sha256": ov,
                          "label": getattr(self.disc, "label", None)},
-                "options": {"audio": self.o.audio, "movies": bool(getattr(self, "movies_on", False)),
-                            "profile": self._profile()[0],
+                "options": {"output_format": self.o.output_format, "audio": self.o.audio, "movies": bool(getattr(self, "movies_on", False)),
+                            "profile": self._profile()[0], "audience": self.o.audience,
+                            "guard_assets_sha256": self._build_options().to_dict().get("guard_assets_sha256"),
                             "title_sha256": hashlib.sha256((self.o.title or "").encode()).hexdigest()},
                 "cfg": ci, "cfg_migrated": list((getattr(self, "old_manifest", None) or {}).get("cfg_migrated") or [])
                 + list(getattr(self, "cfg_migrated", None) or []),
@@ -1137,8 +1444,15 @@ class Conversion:
             f.write(README.format(folder=self.folder, size="%.2f GB" % (size / 1e9), version=VERSION,
                                   pack=self.pack.name, game="%s %s (%s)" % (self.ident.serial, self.ident.version,
                                                                             self.ident.region)))
-        if self.o.manifest:
-            data = mf.build(fd, self._manifest_info(), self._kind_of, self.md5cache, self.p)
+        if self.o.manifest or self.o.output_format == "iso":
+            allowed = self._iso_asset_names()
+            data = mf.build(fd, self._manifest_info(), self._kind_of, self.md5cache, self.p, include=allowed)
+            if self.o.output_format == "iso":
+                data["files"] = {k: v for k, v in data["files"].items() if k in allowed}
+                import hashlib
+                game = sorted((r, v["size"], v["sha256"]) for r, v in data["files"].items() if v["kind"] == "game_data")
+                data["disc"]["data_sha256"] = hashlib.sha256(json.dumps(game).encode()).hexdigest()
+                self.package_manifest = data
             mf.write(fd, data)
             mf.write_md5_list(fd, data)
             self.p.log("verify: %s + MANIFEST.md5 of %d files, %.2f GB" % (

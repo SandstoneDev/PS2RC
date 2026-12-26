@@ -397,7 +397,7 @@ bool save_all(void)
     if (!M.h->read_file || !M.h->write_file) { err("Saving is not available here"); return false; }
     // the buffers follow the file size: 32 KB first, doubled up to 128 KB when a file does not fit
     // (a fixed 24 KB refused the 0.2.0 Russian template, 24.3 KB, as "too long")
-    bool ok = false, too_long = false, no_mem = false;
+    bool ok = false, too_long = false, no_mem = false, unread = false;
     int wrote[2] = {0, 0};
     int nplayer = 0, ndev = 0;
     for (int cap = 32 * 1024; cap <= 128 * 1024; cap *= 2) {
@@ -411,14 +411,16 @@ bool save_all(void)
         if (ok) {
             // 1. player file, existing lines only (kept in out2 for step 3)
             int n0 = M.h->read_file(0, in, cap);
+            if (n0 < -1) { ok = false; unread = true; }    /* never taken for an empty file: it would be replaced */
             if (n0 < 0) n0 = 0;
             int p1 = n0 < cap ? hle_cfg_rewrite(in, n0, e, ne, 0, out2, cap + 8192) : -1;
-            if (p1 < 0) ok = false, too_long = true;   /* does not fit: retried with bigger buffers */
+            if (ok && p1 < 0) ok = false, too_long = true;   /* does not fit: retried with bigger buffers */
             // 2. developer file: existing lines + new developer lines
             bool dev_need = false;
             for (int i = 0; i < ne; i++) if (!e[i].done) dev_need = true;
             if (ok && dev_need) {
                 int n1 = M.h->read_file(1, in, cap);
+                if (n1 < -1) unread = true;
                 if (n1 < 0) n1 = 0;
                 int before = 0;
                 for (int i = 0; i < ne; i++) before += e[i].done;
@@ -426,7 +428,8 @@ bool save_all(void)
                 int after = 0;
                 for (int i = 0; i < ne; i++) after += e[i].done;
                 ndev = after - before;
-                if (p2 < 0) ok = false, too_long = true;
+                if (unread) ok = false;
+                else if (p2 < 0) ok = false, too_long = true;
                 else if (ndev) { ok = M.h->write_file(1, out, p2) == 0; wrote[1] = ok; }
             }
             // 3. player file: new player lines
@@ -444,6 +447,7 @@ bool save_all(void)
     }
     if (!ok) {
         if (no_mem) err("Could not save: not enough free memory for the file buffers");
+        else if (unread) err("Could not save: the settings file could not be read, nothing was changed - try again");
         else if (too_long) err("Could not save: the settings file is too long (over 128 KB)");
         else err("Could not save: the settings file could not be written (memory stick full or locked?)");
         logf("menu: save FAILED (player written %d, dev written %d, too long %d, no memory %d)", wrote[0], wrote[1],

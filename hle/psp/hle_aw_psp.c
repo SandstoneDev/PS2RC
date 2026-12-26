@@ -54,9 +54,11 @@
 #include <stdlib.h>
 #include <string.h>
 #include "hle.h"
-#include "hle_cfg.h"                 /* the shared ps2rc.cfg table */
+#include "hle_cfg.h"
+#include "hle_paths_psp.h"                 /* the shared ps2rc.cfg table */
 #include "hle_aw_psp.h"
 #include "hle_mem_psp.h"                  /* hle_mem_seconfig (is ARK there?) */
+#include "hle_clock_diag.h"
 
 /* ================================================================== A. results */
 static char res_buf[12288];
@@ -210,6 +212,7 @@ int hle_aw_shot(const char *dir, unsigned seq, const char *tag, int keep, char *
 #define CK_NUM_REST 73u                     /* family B (09g): numerator of 333 MHz */
 #define CK_NUM_ARK 80u                      /* ARK-5's ladder ends at num(483) = 483*2/12 = 80 = 365 MHz */
 static int ck_req;                          /* cpu_clock_mhz (0 = key absent: nothing at all) */
+static int ck_diag;                         /* opt-in raw diagnostics: never change a clock */
 static int ck_log_s = 10, ck_maxtemp = 50;
 static int ck_ark;                          /* cpu_clock_method=ark - ARK-5's own ladder (sctrlHENSetSpeed) */
 static int ck_restore = 1;                  /* cpu_clock_restore=0 leaves the PLL as it is at exit */
@@ -280,11 +283,8 @@ static int kcall2(void *fn, unsigned a1, unsigned a2, unsigned *ret)
     return 1;
 }
 
-static int is_emulator(void)
-{
-    int out = 0;
-    return sceIoDevctl("kemulator:", 0x00000003, NULL, 0, &out, sizeof out) >= 0;
-}
+int hle_psp_is_emulator(void);
+static int is_emulator(void) { return hle_psp_is_emulator(); }
 
 static int mhz_of(unsigned num) { return (int)((333u * num + 36u) / 73u); }
 
@@ -442,6 +442,7 @@ static int au_cfg = -1;                    /* cpu_auto (below); > 0 = the pre-cl
 void hle_aw_preclock(const char *dir, int stage, unsigned t0_us)
 {
     static const char *const names[] = {"main", "thread"};
+    if (ck_diag) return;
     if (pc_done || au_cfg > 0) return;
     if (pc_stage < 0) {                                            /* the first caller reads the two keys */
         pc_stage = 99;                                             /* the shared table (hle_cfg.c) */
@@ -526,6 +527,7 @@ void hle_aw_auto_boot(const char *dir, unsigned t0_us)
     char ddir[256];
     SceUID fd;
     au_cfg = 0;
+    if (ck_diag) return;
     au_cfg = au_key("cpu_auto", 0);                /* the shared table (hle_cfg.c; dir = its folder) */
     au_reset = au_key("cpu_auto_reset", 0);
     if (au_cfg == 0) return;
@@ -536,7 +538,7 @@ void hle_aw_auto_boot(const char *dir, unsigned t0_us)
     }
     snprintf(ddir, sizeof ddir, "%s", dir);
     const char *dd = hle_cfg_get("disc_dir");
-    if (dd) {
+    if (dd && !hle_paths_bundle()->enabled) {
         int i = 0;
         for (; *dd && *dd != '\n' && *dd != '\r' && i < (int)sizeof ddir - 2; dd++) ddir[i++] = *dd;
         if (i && ddir[i - 1] != '/') ddir[i++] = '/';
@@ -674,6 +676,7 @@ int hle_aw_auto_exit(int clean, char *out, unsigned n)
 void hle_aw_clock_boot(void (*logf)(const char *line))
 {
     char l[560];
+    if (ck_diag) return;
     if (ck_req <= 0) return;
     ck_t0_us = ck_last_us = sceKernelGetSystemTimeLow();
     ck_last_vc = sceDisplayGetVcount();
@@ -766,7 +769,7 @@ void hle_aw_clock_boot(void (*logf)(const char *line))
 int hle_aw_clock_tick(char *out, unsigned n, int *emergency)
 {
     *emergency = 0;
-    if (ck_req <= 0) return 0;
+    if (ck_diag || ck_req <= 0) return 0;
     uint32_t now = sceKernelGetSystemTimeLow();
     if (now - ck_last_us < (uint32_t)ck_log_s * 1000000u) return 0;
     unsigned vc = sceDisplayGetVcount();
@@ -797,7 +800,7 @@ int hle_aw_clock_tick(char *out, unsigned n, int *emergency)
 /* back to 333 (emergency at run time, or the exit sequence): returns a line for the log */
 int hle_aw_clock_down(const char *who, char *out, unsigned n)
 {
-    if (ck_req <= 0) return 0;
+    if (ck_diag || ck_req <= 0) return 0;
     int rd = ck_kcall_ok && !ck_emu && read_regs();
     unsigned num = rd ? (ck_regs[1] >> 8) & 0xffu : ck_num_cur;
     if (!rd || num == CK_NUM_REST || (ck_regs[1] >> 16) != 0x0122u)
@@ -814,7 +817,7 @@ int hle_aw_clock_down(const char *who, char *out, unsigned n)
 
 void hle_aw_clock_report(void)
 {
-    if (ck_req <= 0) return;
+    if (ck_diag || ck_req <= 0) return;
     LOG("clock: summary - asked %d MHz, state %s%s%s; after the boot ramp the CPU loop read %d MHz; %d "
         "checks during the run: CPU loop min %d / max %d MHz; battery %d C at the start, max %d, last %d\n", ck_req,
         ck_state_name[ck_state], ck_why[0] ? " - " : "", ck_why, ck_boot_mhz, ck_checks,
@@ -843,10 +846,20 @@ void hle_aw_clock_report(void)
 static int cp_base, cp_log = 1, cp_called, cp_call_rc, cp_cur0, cp_have_cfg;
 static unsigned cp_t0;
 static char cp_act[300];
-typedef struct { const char *tag; unsigned t_ms; int cpu, bus, hen, pll, spin; unsigned ctl, mul; } CpSample;
+typedef struct {
+    const char *tag;
+    unsigned t_ms;
+    int cpu, bus, hen, pll, spin;
+    unsigned ctl, mul, cpu_gear, bus_gear, sample_us, vcount;
+} CpSample;
 static CpSample cp_s[3], cp_last;
 static int cp_ns, cp_have_last, cp_wi;
+static unsigned cp_diag_next = 1;
 static const char *const cp_base_name[] = {"auto", "333", "off"};
+
+int hle_psp_diag_hw_raw(uint32_t raw[20]);       /* existing armed perf block; no zone profiling */
+int cw_sctrlHENGetVersion(void);               /* user exports: ARK-5 minor / micro versions */
+int cw_sctrlHENGetMinorVersion(void);
 
 static int cp_spin_mhz(void)                         /* best of 3 x 500 000 iterations, ~5.5 ms each at 333 MHz */
 {
@@ -857,7 +870,7 @@ static int cp_spin_mhz(void)                         /* best of 3 x 500 000 iter
         unsigned d = sceKernelGetSystemTimeLow() - t0;
         if (d && d < best) best = d;
     }
-    return best && best != 0xFFFFFFFFu ? (int)((333u * 5516u + best / 2u) / best) : 0;
+    return best && best != 0xFFFFFFFFu ? (int)((2500000u + best / 2u) / best) : 0;
 }
 
 static void cp_take(CpSample *s, const char *tag, int spin)
@@ -869,15 +882,27 @@ static void cp_take(CpSample *s, const char *tag, int spin)
     s->hen = cp_ark == 5 ? hle_mem_hen_speed() : -1;
     s->pll = 0;
     s->ctl = s->mul = 0;
+    s->cpu_gear = s->bus_gear = 0;
+    s->sample_us = ck_diag ? sceKernelGetSystemTimeLow() : 0;
+    s->vcount = ck_diag ? sceDisplayGetVcount() : 0;
     if (!cp_emu && !cp_vita && cp_ark) {                          /* kubridge is ARK's; a PSP only */
         unsigned r[4] = {0, 0, 0, 0};
-        if (kcall2((void *)k_pll_read, (unsigned)(uintptr_t)r, 0, NULL)) { s->pll = 1; s->ctl = r[0]; s->mul = r[1]; }
+        if (kcall2((void *)k_pll_read, (unsigned)(uintptr_t)r, 0, NULL)) {
+            s->pll = 1; s->ctl = r[0]; s->mul = r[1]; s->cpu_gear = r[2]; s->bus_gear = r[3];
+        }
     }
-    s->spin = spin ? cp_spin_mhz() : 0;
+    s->spin = spin && !ck_diag ? cp_spin_mhz() : 0;
 }
 
 static int cp_fmt(char *out, unsigned n, const CpSample *s)
 {
+    if (ck_diag)
+        return snprintf(out, n, "clock diag snapshot tag=%s system_us=%u vcount=%u reported_cpu=%d reported_bus=%d "
+                        "reported_HEN=%d pll=%s ctl=%08x mul=%08x CPUgear=%08x BUSgear=%08x changed=%d\n",
+                        s->tag, s->sample_us, s->vcount, s->cpu, s->bus, s->hen, s->pll ? "raw" : "unavailable",
+                        s->ctl, s->mul, s->cpu_gear, s->bus_gear,
+                        cp_have_last && (s->ctl != cp_last.ctl || s->mul != cp_last.mul ||
+                                        s->cpu_gear != cp_last.cpu_gear || s->bus_gear != cp_last.bus_gear));
     char h[48] = "", p[112] = "", c[32] = "", d[96] = "";
     if (s->hen != -1) snprintf(h, sizeof h, ", ARK-5 sctrlHENGetSpeed %d", s->hen);
     if (s->pll) {
@@ -903,8 +928,10 @@ static int cp_fmt(char *out, unsigned n, const CpSample *s)
 void hle_aw_clock_entry(unsigned t0_us)
 {
     cp_t0 = t0_us;
+    const char *diag = hle_cfg_get("diag_clock");
+    ck_diag = diag && !strcmp(diag, "1");
     const char *k = hle_cfg_get("clock_log");
-    cp_log = !(k && atoi(k) == 0);
+    cp_log = ck_diag || !(k && atoi(k) == 0);
     k = hle_cfg_get("cpu_clock_base");
     cp_have_cfg = k != NULL;
     cp_base = !k ? 0 : !strncmp(k, "333", 3) ? 1 : (!strncmp(k, "off", 3) || !strcmp(k, "0")) ? 2 : 0;
@@ -916,7 +943,9 @@ void hle_aw_clock_entry(unsigned t0_us)
 void hle_aw_clock_policy(void)
 {
     int cur = cp_cur0 = scePowerGetCpuClockFrequencyInt(), cfw = cp_cfw_clock(), want = 0;
-    if (hle_aw_auto_active() || pc_done == 1)
+    if (ck_diag)
+        snprintf(cp_act, sizeof cp_act, "diag_clock=1: clock setters disabled");
+    else if (hle_aw_auto_active() || pc_done == 1)
         snprintf(cp_act, sizeof cp_act, "an overclock the player asked for already ran (%s): ARK's ladder owns the "
                  "clock", hle_aw_auto_active() ? "overclock" : "cpu_clock_at");
     else if (cp_base == 2) snprintf(cp_act, sizeof cp_act, "cpu_clock_base=off: the game never sets the clock");
@@ -943,7 +972,10 @@ void hle_aw_clock_policy_report(void (*logf)(const char *line))
     char l[700];
     char oc[32] = "the game's overclock off";
     if (hle_aw_auto_active()) snprintf(oc, sizeof oc, "the game's overclock %d MHz", hle_aw_auto_active());
-    snprintf(l, sizeof l, "clock policy: cpu_clock_base=%s%s, %s -> %s%s; %s (the "
+    if (ck_diag)
+        snprintf(l, sizeof l, "clock diag policy diag_clock=1 setters=disabled reported_cpu=%d where=%s; "
+                 "absolute_CPU_frequency=unresolved\n", cp_cur0, cp_env);
+    else snprintf(l, sizeof l, "clock policy: cpu_clock_base=%s%s, %s -> %s%s; %s (the "
              "system's clock at the policy: %d MHz); where: %s\n", cp_base_name[cp_base], cp_have_cfg ? "" : " (default)",
              oc, cp_called ? "ONE scePowerSetClockFrequency(333, 333, 166)" : "NO clock call",
              cp_called && cp_call_rc < 0 ? " (FAILED)" : "", cp_act, cp_cur0, cp_env);
@@ -976,6 +1008,17 @@ void hle_aw_clock_mark(const char *tag, void (*logf)(const char *line))
 /* watchdog, once per second: a sample at 1, 2, 3, 5, 10, 20 s (with the CPU loop) and 60 s (without) after the start */
 int hle_aw_clock_watch(char *out, unsigned n)
 {
+    if (ck_diag) {
+        unsigned t = (sceKernelGetSystemTimeLow() - cp_t0) / 1000000u;
+        if (t < cp_diag_next) return 0;
+        cp_diag_next = (t / 10u + 1u) * 10u;
+        CpSample s;
+        cp_take(&s, "periodic", 0);            /* no gameplay spin; keep watching after sixty seconds */
+        int r = cp_fmt(out, n, &s);
+        cp_last = s;
+        cp_have_last = 1;
+        return r;
+    }
     static const unsigned at_s[] = {1, 2, 3, 5, 10, 20, 60};
     static const char *const tag[] = {"watch 1 s", "watch 2 s", "watch 3 s", "watch 5 s", "watch 10 s", "watch 20 s",
                                       "watch 60 s"};
@@ -1003,4 +1046,89 @@ int hle_aw_clock_exit_line(char *out, unsigned n)
     cp_last = s;
     cp_have_last = 1;
     return r;
+}
+
+/* All long probes run once before steady-state measurement. No logging/card
+   I/O occurs between their counter snapshots. Values remain raw, including
+   empty windows and failed counter reads; no benchmark calibration is used. */
+static void cp_diag_window(char *out, unsigned size, const char *kind, unsigned iters, int mode)
+{
+    uint32_t a[20] = {0}, b[20] = {0};
+    unsigned first_lo = sceKernelGetSystemTimeLow();
+    int ok0 = hle_psp_diag_hw_raw(a);
+    unsigned t0 = sceKernelGetSystemTimeLow();
+    unsigned total = 0;
+    if (mode == 2) sceKernelDelayThread(150000u);
+    else if (mode == 1) {
+        do {
+            bench_sink = clock_diag_run(500000u, bench_loop);
+            total += 500000u;
+        } while ((unsigned)(sceKernelGetSystemTimeLow() - t0) < 150000u);
+    } else {
+        bench_sink = clock_diag_run(iters, bench_loop);
+        total = iters;
+    }
+    unsigned t1 = sceKernelGetSystemTimeLow();
+    int ok1 = hle_psp_diag_hw_raw(b);
+    unsigned last_hi = sceKernelGetSystemTimeLow();
+    ClockDiagDelta d;
+    clock_diag_delta(&d, t0, t1, a, b, ok0 && ok1);
+    int k = clock_diag_format(out, size, kind, total, &d);
+    if (k > 0 && (unsigned)k < size) {
+        /* Bounds retain the reader cost: the hardware snapshots fall inside
+           [first_lo,t0] and [t1,last_hi], not exactly at the timer boundaries. */
+        snprintf(out + k - 1, size - (unsigned)k + 1,
+                 " first_lo=%u first_hi=%u last_lo=%u last_hi=%u sink=%u\n",
+                 first_lo, t0, t1, last_hi, bench_sink);
+    }
+}
+
+void hle_aw_clock_diag_probe(void (*logf)(const char *line))
+{
+    static int done;
+    if (!ck_diag || done) return;
+    done = 1;
+    logf("clock diag phase=begin excluded=1 raw_units=us/cycles RTC_API_independent=0 external_wall_required=1\n");
+    if (cp_emu || cp_vita) {
+        logf("clock diag probes=unavailable reason=emulator_or_Vita excluded=1\n");
+        logf("clock diag phase=end excluded=1 absolute_CPU_frequency=unresolved\n");
+        return;
+    }
+    char line[512];
+    if (cp_ark == 5) {
+        int minor = cw_sctrlHENGetVersion(), micro = cw_sctrlHENGetMinorVersion();
+        if (minor >= 0 && minor < 100 && micro >= 0 && micro < 100)
+            snprintf(line, sizeof line, "clock diag ARK_version=5.%d.%d source=HEN_version_API "
+                     "provider_binary_hash=unavailable excluded=1\n", minor, micro);
+        else snprintf(line, sizeof line, "clock diag ARK_version=unavailable HEN_version_raw=%08x "
+                      "HEN_minor_raw=%08x excluded=1\n", (unsigned)minor, (unsigned)micro);
+    } else snprintf(line, sizeof line, "clock diag ARK_version=unavailable reason=not_ARK5 excluded=1\n");
+    logf(line);
+    uint32_t readiness[20] = {0};
+    logf(hle_psp_diag_hw_raw(readiness)
+         ? "clock diag counter_reader=ready source=existing_perf_block required_prof_hw=1 excluded=1\n"
+         : "clock diag counter_reader=unavailable reason=prof_hw_off_or_block_not_ready_or_read_failed "
+           "see_hardware_counters_status=1 excluded=1\n");
+    CpSample before, after;
+    cp_take(&before, "probe-before", 0);
+    cp_fmt(line, sizeof line, &before);
+    logf(line);
+    /* Buffer every result until all probes finish: no card writes in timed windows. */
+    char rows[15][512];
+    unsigned row = 0;
+    static const unsigned iters[] = {0u, 500000u, 2000000u, 8000000u};
+    for (unsigned i = 0; i < sizeof iters / sizeof iters[0]; i++)
+        for (int repeat = 0; repeat < 3; repeat++)
+            cp_diag_window(rows[row++], sizeof rows[0], "spin", iters[i], 0);
+    cp_diag_window(rows[row++], sizeof rows[0], "empty", 0, 0);
+    cp_diag_window(rows[row++], sizeof rows[0], "busy", 0, 1);
+    cp_diag_window(rows[row++], sizeof rows[0], "idle", 0, 2);
+    cp_take(&after, "probe-after", 0);
+    for (unsigned i = 0; i < row; i++) logf(rows[i]);
+    cp_last = before;
+    cp_have_last = 1;
+    cp_fmt(line, sizeof line, &after);
+    logf(line);
+    cp_last = after;
+    logf("clock diag phase=end excluded=1 absolute_CPU_frequency=unresolved\n");
 }

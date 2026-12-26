@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2026 SandstoneDev
 // psp_imgui.cpp - Dear ImGui on the PSP: pool allocator, baked font, pad input, GE renderer, PSP widgets.
 // API and life cycle: psp_imgui.h. Build: psp-g++ -O2 -fno-exceptions -fno-rtti -fno-threadsafe-statics
 //   -DIMGUI_USER_CONFIG='"pimgui_imconfig.h"' (README.md). PIMGUI_HOST: the same file for a host (tests): no GE code,

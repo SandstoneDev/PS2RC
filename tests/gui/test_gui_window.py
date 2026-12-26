@@ -102,21 +102,39 @@ def test_open_folder_and_log_only_through_explorer(gui, monkeypatch):
     assert all("QT_PLUGIN_PATH" not in env for _a, env in seen)
 
 
-def test_translator_details_folded_and_jobs_in_plain_words(gui):
+def test_the_line_under_the_film_is_in_plain_words(gui):
     app, ps2rc_gui, qapp, tmp_path, _mp = gui
     app.show_page("convert")
     app.log_lines, app.log_file = [], None
-    app._render_log()
-    for _ in range(3):
-        app._say("          translate_psp: syscall rule applied 0 times")
-        app._say("          translate_psp: 0 hooked functions given full argument liveness")
-        app._say("          translate_psp: wide fixpoint (2 rounds, 0 s): wide_rets 1706 (+1694); new rets: %08x"
-                 % FIRST_FN)
+    app._say("          cfg 4000 (11 s)")
+    assert app.now_line.text() == "Reading the code: 4000 functions so far"
+    app._say("          emit 750/11874 (28 s)")
+    plain = "Translating to C: function 750 of 11874"
+    assert app.now_line.text() == plain
+    app._say("          translate_psp: syscall rule applied 0 times")       # internals: only in the log file
+    app._say("          main:%08x 33 insns 2-callee-saved" % FIRST_FN)
+    app._say("    45 s")
+    assert app.now_line.text() == plain
     app._event(("warn", "compile: 6 parallel jobs instead of 12 - the free memory where the compiler runs allows "
                         "about 512 MB per job"))
-    text = app.log.toPlainText()
-    assert "new rets" not in text and "syscall rule" not in text and "9 more" in text
-    assert "Compiling with 6 jobs" in text and "!" not in text
+    assert "Compiling with 6 jobs" in app.now_line.text() and "!" not in app.now_line.text()
+    app.eta = None
+    app._event(("pct", "compile", 40, 157, "units"))
+    assert app.now_line.text() == "Compiling for the PSP: file 40 of 157"
+    app._event(("pct", "check", 5000000, 10000000, "bytes"))
+    assert app.now_line.text() == "Checking the files: 5 of 10 MB"
+    width = app.width()
+    app._say("    ! " + "x" * 4000, "warn")                                                    # a long line never widens the window
+    qapp.processEvents()
+    assert app.width() == width and app.now_line.text().startswith("xxx")
+    from ps2rc.convert.pipeline import STEPS
+    for lang in ("en", "ru"):                                               # every step has its sentence
+        assert all(i18n.tr("now.step." + n, lang) != "now.step." + n for n, _t in STEPS)
+    app.s["lang"] = app.lang = "ru"                                         # the page built anew keeps line and film
+    app._say("          emit 750/11874 (28 s)")
+    film = app.film
+    app.show_page("convert")
+    assert "750" in app.now_line.text() and app.film is film and film.lang == "ru"
 
 
 FIRST_FN = 5262408                    # a guest function address as the translator prints it (log folding test)
@@ -203,6 +221,19 @@ def test_settings_reach_the_converter(gui, monkeypatch):
         assert sorted(kw["cfg"]) == sorted("%s=%s" % kv for kv in want.items())
     assert kw["lang"] == "en" and kw["work"] and kw["title"] == "PS2RC TEST-00001"   # neutral default title
     app._restore_settings()
+    assert app.overrides() == {}
+
+
+def test_density_buttons(gui):
+    """people and cars for an overclocked PSP: two settings change, nothing else, and they go back"""
+    import cfgform
+    app, _mod, _qapp, _tmp, _mp = gui
+    app.template_items = cfgform.parse("# peds - people. 0 to 100. Ours: 25.\npeds=25\n\n"
+                                       "# traffic - cars. 0 to 100. Ours: 25.\ntraffic=25\n")
+    app.values = {}
+    app._set_density(True)
+    assert app.overrides() == {"peds": "50", "traffic": "50"}
+    app._set_density(False)
     assert app.overrides() == {}
 
 
@@ -557,24 +588,60 @@ def test_music_dialog_lists_filters_and_searches(gui):
     assert d.chosen.name == "AA 1"
 
 
-def test_log_always_shown_folded_and_saved(gui):
+def test_the_log_file_has_every_line(gui):
     app, mod, qapp, tmp, _mp = gui
     app.show_page("convert")
-    assert app.log.isVisible() or not app.log.isHidden()
     app.log_lines, app.log_file = [], None
-    app._render_log()
     app._say("[4/14] Translate the program to C")
     for i in range(50):
         app._say("main:%08x 33 insns 2-callee-saved" % (FIRST_FN + 4 * i))
     app._say("translate: 157 units")
-    text = app.log.toPlainText()
-    assert "50 more lines" in text and "main:%08x" % FIRST_FN not in text and "157 units" in text
-    app.s["log_verbose"] = True
-    app._render_log()
-    assert "main:%08x" % FIRST_FN in app.log.toPlainText()
-    app.s["log_verbose"] = False
     log = open(app.log_file, encoding="utf-8").read()
-    assert log.count("insns") == 50                                    # the file has every line
+    assert log.count("insns") == 50
+
+
+def test_film_plays_every_scene_to_its_end():
+    """a converter faster than the film: its steps wait in a queue, nothing is cut short; only an error is at once"""
+    import qt_story
+    from ps2rc.convert.pipeline import STEPS
+    assert set(qt_story.SCENE_OF) == {n for n, _t in STEPS}
+    assert {k for k in qt_story.TEXT["en"]} == {k for k in qt_story.TEXT["ru"]}
+
+    def play(secs, seen):
+        for _ in range(int(secs * 20)):
+            film.advance(0.05)
+            if not seen or seen[-1][0] != film.scene:
+                seen.append([film.scene, 0])
+            seen[-1][1] = film.lt
+    for secs, told in ((0.2, False), (90, True)):
+        film, seen = qt_story.Film("en"), []
+        film.start()
+        for name, _t in STEPS:
+            film.set_step(name)
+            film.set_progress(name, 0.5)
+            play(secs, seen)
+        film.finish()
+        play(150, seen)
+        assert seen[-1][0] == "done"
+        assert all(t >= qt_story.DUR.get(n, 0) - 0.06 for n, t in seen)
+        names = {n for n, _t in seen}
+        assert set(qt_story.SCENE_OF.values()) <= names
+        assert (set(qt_story.EXPLAIN) <= names) == told
+        if told:                                        # a long step: something else every time, not the same few scenes
+            order = [n for n, _t in seen if n in qt_story.EXPLAIN]
+            assert len(set(order[:len(qt_story.EXPLAIN)])) == len(qt_story.EXPLAIN)
+            assert {n for own in qt_story.OWN.values() for n in own} <= names
+    for now, last, scene in ((qt_story.route_now, 5, "chips"), (qt_story.row_now, 4, "recomp"),
+                             (qt_story.combo_now, len(qt_story.COMBOS) - 1, "controls")):
+        end = qt_story.DUR[scene] + 2 * qt_story.BLEND                      # the way to the next scene included
+        steps = [now(k * 0.05) for k in range(int(end / 0.05))]
+        assert steps == sorted(steps) and steps[0] == 0 and steps[-1] == last      # never back to the first one
+    film.start()
+    film.set_step("compile")
+    play(2, [])
+    film.fail()
+    play(0.1, [])
+    assert film.scene == "error"
 
 
 def test_folders_are_found_in_the_background(gui, monkeypatch):

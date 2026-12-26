@@ -39,10 +39,10 @@ static int ap_vol(const char *k, const char *v) { (void)k; if (!hle_audio_set_vo
 static const HleSetting reg[] = {
 /*  key               cat            label                     help                                                                                 rec      choices          lo hi step def unit  apply   flags */
     /* graphics */
-    {"draw_distance", "Graphics", "Draw distance", "How far the world is drawn, in percent of the original. Higher: you see further, but the game is slower.", "40", NULL, 0, 0, 5, NULL, " %", ap_tune, 0},
+    {"draw_distance", "Graphics", "Draw distance", "How far the world is drawn, in percent of the original. Higher: you see further, but the game is slower.", "35", NULL, 0, 0, 5, NULL, " %", ap_tune, 0},
     {"fog", "Graphics", "Fog start", "Where the fog starts, in percent. Higher: the fog is further away and thinner, so a short draw distance is no grey wall.", "250", NULL, 0, 0, 10, NULL, " %", ap_tune, 0},
     {"fog_limit", "Graphics", "Fog limit", "The fog starts no further than this share of the draw distance (0 = off): the far edge fades softly into the fog.", "80", NULL, 0, 0, 5, NULL, " %", ap_tune, 0},
-    {"detail", "Graphics", "Model detail distance", "Distance at which models switch to simpler ones, in percent. Lower: faster, but close objects get blurry.", "100", NULL, 0, 0, 10, NULL, " %", ap_tune, 0},
+    {"detail", "Graphics", "Model detail distance", "Distance at which models switch to simpler ones, in percent. Lower: faster, but close objects get blurry.", "80", NULL, 0, 0, 10, NULL, " %", ap_tune, 0},
     {"drive_distance", "Graphics", "Draw distance while driving", "Draw distance while driving fast, in percent of the draw distance (0 = off). Faster in a fast car.", "75", NULL, 0, 0, 5, NULL, " %", ap_tune, 0},
     {"textures", "Graphics", "Texture sharpness", "full = as the original, half = half size (faster, softer close up), low = softer still.", "full", "full,half,low", 0, 0, 0, NULL, NULL, ap_tex, 0},
     {"mipmaps", "Graphics", "Texture smoothing (mipmaps)", "Smooths distant textures so they do not shimmer; same speed.", "1", NULL, 0, 0, 0, NULL, NULL, ap_tex, 0},
@@ -58,8 +58,8 @@ static const HleSetting reg[] = {
     {"hud_outline", "Graphics", "HUD text outline", "A thin black outline around the HUD text.", "1", NULL, 0, 0, 0, NULL, NULL, NULL, 0},
     {"hud_radar", "Graphics", "Radar shape", "With fixed HUD proportions: round = round on the PSP screen, ps2 = as the original.", "round", NULL, 0, 0, 0, NULL, NULL, NULL, 0},
     /* population / far world */
-    {"peds", "World", "Pedestrians", "How many pedestrians, in percent of the original. Higher: a livelier city, but clearly slower.", "25", NULL, 0, 0, 5, NULL, " %", NULL, 0},
-    {"traffic", "World", "Traffic", "How many cars on the roads, in percent of the original. Higher: more cars, but slower.", "25", NULL, 0, 0, 5, NULL, " %", NULL, 0},
+    {"peds", "World", "Pedestrians", "How many pedestrians, in percent of the original. Higher: a livelier city, but clearly slower.", "15", NULL, 0, 0, 5, NULL, " %", NULL, 0},
+    {"traffic", "World", "Traffic", "How many cars on the roads, in percent of the original. Higher: more cars, but slower.", "15", NULL, 0, 0, 5, NULL, " %", NULL, 0},
     {"far_ai", "World", "Far AI every 2nd frame", "People and objects further than this many metres think every second frame (0 = off). Faster, not visible.", "20", NULL, 0, 0, 5, NULL, " m", ap_x, 0},
     {"far_freeze", "World", "Freeze far objects", "Objects further than this many metres stand still until you come closer (0 = off).", "300", NULL, 0, 0, 50, NULL, " m", ap_x, 0},
     {"far_collision", "World", "Far collisions every 2nd frame", "Collisions of distant people and cars are checked every second frame beyond this many metres (0 = off).", "20", NULL, 0, 0, 5, NULL, " m", ap_x, 0},

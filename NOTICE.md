@@ -6,6 +6,12 @@ its own licence. PS2RC's repository contains one third-party source tree, Dear I
 toolchains listed here, and its splash screen contains glyph bitmaps rendered from a free
 font.
 
+## psp_imgui
+
+The standalone wrapper, widgets, tools and example in `lib/psp_imgui/` are MIT licensed,
+Copyright (c) 2026 SandstoneDev. See `lib/psp_imgui/LICENSE` and `NOTICE.md`.
+This separate grant supersedes the earlier PS2RC licence for this library only.
+
 ## Dear ImGui (the in-game settings menu)
 
 `lib/psp_imgui/third_party/imgui/` is **Dear ImGui** 1.91.9b by Omar Cornut and contributors

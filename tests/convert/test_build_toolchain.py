@@ -100,6 +100,25 @@ def test_no_layout_no_function_sections(tmp_path):
     assert "-ffunction-sections" not in jobs[0][0].argv
 
 
+def test_iso_links_a_real_user_prx_with_separate_outputs(tmp_path):
+    """ISO link mode must use relocation-aware SDK PRX linking and prxgen, never a renamed ET_EXEC."""
+    b = _bdir(tmp_path)
+    tc = StubTc()
+    opts = bmod.BuildOptions(link_mode="prx")
+    builder = bmod.Builder(ROOT, StubPack([]), b, tc, opts, Progress(), {}, str(tmp_path / "prx.log"))
+    outputs = builder.link()
+    link = tc.batches[0][1][0]
+    assert "-specs=/opt/pspdev/psp/sdk/lib/prxspecs" in link
+    assert "-Wl,-q,-T/opt/pspdev/psp/sdk/lib/linkfile.prx" in link
+    assert "/opt/pspdev/psp/sdk/lib/prxexports.o" in link
+    assert link[-2:] == ["-o", "ps2rc_prx.elf"]
+    assert [x[0] for x in tc.batches] == ["link", "fixup", "prxgen"]
+    assert tc.batches[-1][1][0] == ["psp-prxgen", "ps2rc_prx.elf", "ps2rc.prx"]
+    assert outputs == (os.path.join(b, "ps2rc_prx.elf"), os.path.join(b, "ps2rc.prx"))
+    assert opts.to_dict()["link_mode"] == "prx"
+    assert bmod.BuildOptions().to_dict()["link_mode"] == "exec"
+
+
 def test_flags_come_from_the_makefiles(tmp_path):
     """The build follows the checkout's Makefiles: a flag changed there reaches the converter (here: a fake checkout
     with its own LIBS and a kernel module with an assembler import file)."""

@@ -58,6 +58,9 @@ int hle_me_jobs_run(int on, int sim, char *why, int why_n);
 /* the loop's idle back-off between polls in NOPs (0 = the default 8192, ~75 us);
    a longer one = fewer uncached polls on the shared bus, but up to that long before the ME sees new work */
 void hle_me_jobs_idle(uint32_t nops);
+/* x_mejob=1: one job unit before every queued audio RENDER command while a job has work (the output
+   hop keeps its priority; default 1; 0 = jobs only when the command queue is empty) */
+void hle_me_jobs_first(int on);
 
 /* statistics: one line (all slots: units, ME ms, longest unit us, units over the limit, by which loop) */
 void hle_me_jobs_info(char *out, int n);

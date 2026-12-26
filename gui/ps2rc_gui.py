@@ -27,8 +27,8 @@ for _p in (ROOT, HERE):
 from PySide6.QtCore import QCoreApplication, QObject, Qt, QTimer, Signal  # noqa: E402
 from PySide6.QtGui import QAction, QActionGroup, QFont, QFontMetrics, QPalette  # noqa: E402
 from PySide6.QtWidgets import (QApplication, QButtonGroup, QCheckBox, QComboBox, QDialog, QFileDialog,  # noqa: E402
-                               QSplitter, QFormLayout, QFrame, QGridLayout, QGroupBox, QHBoxLayout, QLabel, QLineEdit,
-                               QMainWindow, QMessageBox, QPlainTextEdit, QProgressBar, QPushButton, QRadioButton,
+                               QSizePolicy, QFormLayout, QFrame, QGridLayout, QGroupBox, QHBoxLayout, QLabel, QLineEdit,
+                               QMainWindow, QMessageBox, QProgressBar, QPushButton, QRadioButton,
                                QScrollArea, QSlider, QSpinBox, QTabWidget, QTreeWidget, QTreeWidgetItem, QVBoxLayout,
                                QWidget)
 
@@ -66,6 +66,7 @@ import i18n  # noqa: E402
 import psp_drives  # noqa: E402
 from qt_widgets import CropDialog, PreviewWidget, qimage_from_pil, state_pixmap  # noqa: E402
 from qt_busy import BusyRow, GalleryDialog, MusicDialog  # noqa: E402
+from qt_story import ConvertStory, Film  # noqa: E402
 from qt_controls import ConsolePicture, glyph_pixmap  # noqa: E402
 
 APPDIR = os.path.join(os.environ.get("APPDATA") or os.path.expanduser("~"), "PS2RC")
@@ -264,6 +265,7 @@ class App(QMainWindow):
         self.running = False
         self.result_folder = None
         self.log_lines, self.step_state, self.eta = [], {}, None
+        self.film, self.now_text = Film(), ""                  # the film of the conversion outlives the page
         self._asset_busy, self._asset_dirty = False, False
         self.selected_folder = self.s.get("check_folder")
         self.drive_list, self.folders = [], []
@@ -1400,6 +1402,7 @@ class App(QMainWindow):
         rb.clicked.connect(self._restore_settings)
         top.addWidget(rb)
         self.add(label(self.t("set.sub"), "hint", wrap=True))
+        self._density_row()
         self.set_count = self.add(label(""))
         area = QScrollArea()
         area.setWidgetResizable(True)
@@ -1426,6 +1429,32 @@ class App(QMainWindow):
         area.setWidget(inner)
         self.add(area, 1)
         self._count_changed()
+
+    # people and cars for a PSP that the system already overclocks (measured on a console: 17 fps in a busy city
+    # with 50 %, 15 fps at 333 MHz with our 25 %); the buttons change these two settings and nothing else
+    DENSITY_OC = {"peds": "50", "traffic": "50"}
+
+    def _density_row(self):
+        keys = {s.key for s in cfgform.settings(self.template_items)}
+        if not set(self.DENSITY_OC) <= keys:
+            return
+        lay = QHBoxLayout()
+        lay.addWidget(label(self.t("set.oc")))
+        for text, on in (("set.oc.off", False), ("set.oc.on", True)):
+            b = QPushButton(self.t(text))
+            b.clicked.connect(lambda _c=False, v=on: self._set_density(v))
+            lay.addWidget(b)
+        lay.addStretch(1)
+        self.body_lay.addLayout(lay)
+        self.add(label(self.t("set.oc.sub"), "hint", wrap=True))
+
+    def _set_density(self, overclocked):
+        for k, v in self.DENSITY_OC.items():
+            self.values.pop(k, None)                       # our value = nothing stored
+            if overclocked:
+                self.values[k] = v
+        self._save()
+        self.show_page("settings")
 
     def _setting_row(self, g, row, it):
         cur = self.values.get(it.key, it.value if not it.commented else "")
@@ -2091,8 +2120,21 @@ class App(QMainWindow):
         self.add(box)
 
     def _progress_area(self, go_text, go_cmd):
-        """buttons; a splitter: progress (step, overall bar, the step's own bar when it reports one, time left, the
-        step list) above the log, which is always shown (stick-to-bottom scrolling, translator flood folded)"""
+        """buttons; progress (step, overall bar, the step's own bar, time left); the film of the conversion with one
+        line under it that says what happens now; the step list on the right. The whole log is in the log file.
+        What the page has above this area is put away while a conversion runs: the film gets the room"""
+        self.prep = QWidget()
+        prep = QVBoxLayout(self.prep)
+        prep.setContentsMargins(0, 0, 0, 0)
+        prep.setSpacing(self.body_lay.spacing())
+        while self.body_lay.count():
+            item = self.body_lay.takeAt(0)
+            if item.widget() is not None:
+                prep.addWidget(item.widget())
+            elif item.layout() is not None:
+                prep.addLayout(item.layout())
+        self.add(self.prep)
+        self.prep.setVisible(not self.running)
         self.btn_go = QPushButton(go_text)
         f = QApplication.font()
         f.setBold(True)
@@ -2111,39 +2153,37 @@ class App(QMainWindow):
         openlog.clicked.connect(self._open_log)
         self.add(hbox(self.btn_go, self.btn_stop, self.btn_open, None, copy, openlog, stretch=False))
         outer = QHBoxLayout()
-        split = QSplitter(Qt.Vertical)
-        top = QWidget()
-        left = QVBoxLayout(top)
+        left = QVBoxLayout()
         left.setContentsMargins(0, 0, 0, 0)
         self.step_label = label("", "h2")
-        left.addWidget(self.step_label)
+        self.left_label = label("", "hint")
+        left.addWidget(hbox(self.step_label, None, self.left_label, stretch=False))
         self.bar = QProgressBar()
         self.bar.setRange(0, 1000)
         self.sub = QProgressBar()
         self.sub.setRange(0, 1000)
         self.sub.setTextVisible(False)
+        self.sub.setFixedHeight(6)
+        keep = self.sub.sizePolicy()
+        keep.setRetainSizeWhenHidden(True)                     # the film below must not change its size
+        self.sub.setSizePolicy(keep)
         self.sub.hide()                                        # shown while the step reports its own progress
         left.addWidget(self.bar)
         left.addWidget(self.sub)
-        self.left_label = label("", "hint")
-        left.addWidget(self.left_label)
         self.result_label = label("", wrap=True)
         self.result_hint = label("", "hint", wrap=True)
-        left.addWidget(self.result_label)
-        left.addWidget(self.result_hint)
-        left.addStretch(1)
-        split.addWidget(top)
-        self.log = QPlainTextEdit()
-        self.log.setReadOnly(True)
-        self.log.setMaximumBlockCount(20000)
-        self.log.setFont(QFont("Consolas", max(7, int(QApplication.font().pointSizeF()))))
-        self.log.setContextMenuPolicy(Qt.CustomContextMenu)
-        self.log.customContextMenuRequested.connect(self._log_menu)
-        split.addWidget(self.log)
-        split.setStretchFactor(0, 0)
-        split.setStretchFactor(1, 1)
-        split.setSizes([130, 400])
-        outer.addWidget(split, 1)
+        for lab in (self.result_label, self.result_hint):      # no room taken until there is a result
+            lab.setVisible(False)
+            left.addWidget(lab)
+        self.film.lang = self.lang
+        self.story = ConvertStory(self.film)
+        left.addWidget(self.story, 1)
+        self.now_line = QLabel()
+        self.now_line.setTextFormat(Qt.PlainText)
+        self.now_line.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Fixed)      # a long line never widens the window
+        left.addWidget(self.now_line)
+        self._now(self.now_text)
+        outer.addLayout(left, 1)
         from ps2rc.convert.pipeline import STEPS
         steps = QVBoxLayout()
         steps.setSpacing(1)
@@ -2156,50 +2196,43 @@ class App(QMainWindow):
         steps.addStretch(1)
         outer.addLayout(steps)
         self.body_lay.addLayout(outer, 1)
-        self._render_log()
         if self.running:
             self.btn_go.setEnabled(False)
             self.btn_stop.setEnabled(True)
 
-    # one line per translated function, and the translator's per-worker internals (fixpoint rounds with their
-    # address lists, rule counters): in the log file always, on the screen only with "every line"
-    VERBOSE_RX = re.compile(r"^\s*(\w+:[0-9a-fA-F]{6,8}\s|translate_psp: (wide fixpoint|syscall rule applied|"
-                            r"\d+ hooked functions given full argument liveness))")
+    # what the translator prints while it works -> plain words with a count
+    NOW_RX = ((re.compile(r"^\s*cfg (\d+)\b"), "now.cfg"), (re.compile(r"^\s*width (\d+)/(\d+)"), "now.width"),
+              (re.compile(r"^\s*emit (\d+)/(\d+)"), "now.emit"))
 
-    def _log_menu(self, pos):
-        menu = self.log.createStandardContextMenu()
-        a = menu.addAction(self.t("log.verbose"))
-        a.setCheckable(True)
-        a.setChecked(bool(self.s.get("log_verbose")))
-        a.toggled.connect(lambda v: (self.s.__setitem__("log_verbose", v), self._render_log()))
-        menu.exec(self.log.mapToGlobal(pos))
-
-    def _render_log(self):
-        self.log.clear()
-        self._folded = 0
-        for line, tag in self.log_lines[-20000:]:
-            self._show_line(line)
-        self._flush_folded()
-
-    def _flush_folded(self):
-        if getattr(self, "_folded", 0):
-            self.log.appendPlainText(self.t("log.more", self._folded))
-            self._folded = 0
-
-    def _show_line(self, text):
-        """append one line; translator flood folded into one line per run of them unless verbose; the view follows
-        the end only while the reader is at the end"""
-        if not self.s.get("log_verbose") and self.VERBOSE_RX.match(text):
-            self._folded = getattr(self, "_folded", 0) + 1
-            if self._folded >= 2000:
-                self._flush_folded()
+    def _now(self, text):
+        """the one line under the film"""
+        self.now_text = text
+        lab = getattr(self, "now_line", None)
+        if lab is None or self.page not in ("convert", "update"):
             return
-        self._flush_folded()
-        sb = self.log.verticalScrollBar()
-        at_end = sb.value() >= sb.maximum() - 2
-        self.log.appendPlainText(text)
-        if at_end:
-            sb.setValue(sb.maximum())
+        try:
+            lab.setText(text)
+            lab.setToolTip(text)
+        except RuntimeError:                                   # the page was just built anew
+            pass
+
+    def _result(self, text, hint, kind=None):
+        for lab, v in ((self.result_label, text), (self.result_hint, hint)):
+            lab.setText(v)
+            lab.setVisible(bool(v))
+        if kind:
+            set_kind(self.result_label, kind)
+
+    def _now_from_log(self, text, tag=None):
+        """counts and warnings; every other line of the log is technical and stays in the log file"""
+        if tag == "warn":
+            self._now(text.strip(" !"))
+            return
+        for rx, key in self.NOW_RX:
+            m = rx.match(text)
+            if m:
+                self._now(self.t(key, *(int(v) for v in m.groups())))
+                return
 
     def _log_path(self):
         if not getattr(self, "log_file", None):
@@ -2236,11 +2269,7 @@ class App(QMainWindow):
                     f.write(text + "\n")
             except OSError:
                 pass
-        if self.page in ("convert", "update") and getattr(self, "log", None) is not None:
-            try:
-                self._show_line(text)
-            except RuntimeError:
-                pass
+        self._now_from_log(text, tag)
 
     def options_kw(self):
         """everything the converter needs from this window -> Options keywords (except the asset files)"""
@@ -2321,12 +2350,12 @@ class App(QMainWindow):
         self.log_lines, self.log_file = [], None
         for n, _t in STEPS:
             self._mark_step(n, "todo")
-        self.log.clear()
+        self.film.start()
+        self.prep.hide()
         self.btn_go.setEnabled(False)
         self.btn_stop.setEnabled(True)
         self.btn_open.setVisible(False)
-        self.result_label.setText("")
-        self.result_hint.setText("")
+        self._result("", "")
         self.bar.setValue(0)
         self.sub.setValue(0)
         self._say("--- %s %s" % (self.t("conv.go"), time.strftime("%H:%M:%S")), "info")
@@ -2384,18 +2413,26 @@ class App(QMainWindow):
             _k, i, n, name, title = ev
             self.eta.step(name)
             self._mark_step(name, "run")
+            self.film.set_step(name)
             if live:
                 self.step_label.setText(self.t("conv.step", i, n, i18n.step_title(name, title, self.lang)))
                 self.sub.setValue(0)
                 self.sub.hide()
             self._say("[%d/%d] %s" % (i, n, title), "info")
+            self._now(self.t("now.step." + name))
         elif k == "done":
             _k, name, secs, cached = ev
             self.eta.finish(name, secs, cached)
             self._mark_step(name, "kept" if cached else "done")
             self._say("    %s" % (self.t("conv.kept") if cached else "%.0f s" % secs))
         elif k == "pct":
-            _k, name, done, total, _unit = ev
+            _k, name, done, total, unit = ev
+            if total:
+                self.film.set_progress("verify" if name in ("manifest", "check") else name, done / total)
+                if unit == "bytes":
+                    self._now(self.t("now.verify" if name != "stage" else "now.stage", done // 1000000, total // 1000000))
+                elif unit == "units":
+                    self._now(self.t("now.compile", done, total))
             if self.eta:
                 self.eta.pct(name, done, total)
             if live:
@@ -2407,12 +2444,17 @@ class App(QMainWindow):
             m = JOBS_RX.match(ev[1])
             if m:                                          # not a problem: plain words, no "!"
                 self._say("    " + self.t("conv.jobs", int(m.group(1))), "info")
+                self._now(self.t("conv.jobs", int(m.group(1))))
             else:
                 self._say("    ! " + ev[1], "warn")
         elif k == "log":
             self._say("      " + ev[1])
         elif k == "finished":
             self._end()
+            self.film.finish()
+            self._now("")
+            if live:
+                self.sub.hide()
             res = ev[1] or {}
             self._remember_times()
             if res.get("update") is not None and live:
@@ -2420,32 +2462,32 @@ class App(QMainWindow):
                 self.bar.setValue(1000)
                 self.left_label.setText("")
                 n = sum(v if isinstance(v, int) else len(v or []) for v in (u.get("written"), u.get("rewritten")))
-                self.result_label.setText("%s (%d)" % (self.t("upd.done"), n))
-                set_kind(self.result_label, "good")
+                self._result("%s (%d)" % (self.t("upd.done"), n), "", "good")
             elif res.get("folder"):
                 self.result_folder = res["folder"]
                 if live:
                     self.bar.setValue(1000)
                     self.left_label.setText("")
-                    self.step_label.setText(self.t("conv.done", res["folder"]))
-                    self.result_label.setText(self.t("conv.done", res["folder"]))
-                    set_kind(self.result_label, "good")
-                    self.result_hint.setText(self.t("conv.done.psp" if self.out_is_drive() else "conv.done.pc"))
+                    self.step_label.setText("")
+                    self._result(self.t("conv.done", res["folder"]),
+                                 self.t("conv.done.psp" if self.out_is_drive() else "conv.done.pc"), "good")
                     self.btn_open.setVisible(True)
         elif k == "error":
             e = ev[1]
             self._end()
+            self.film.fail()
             for n, st in list(self.step_state.items()):
                 if st == "run":
                     self._mark_step(n, "fail")
             for line in e.lines():
                 self._say(line, "err")
+            self._now("")                                      # said in plain words above the film
             what, todo = i18n.error_text(e.code, e.message, e.hint, self.lang)
             if live:
                 self.left_label.setText("")
-                self.result_label.setText("%s  (%s)" % (what, e.message) if what != e.message else what)
-                set_kind(self.result_label, "bad")
-                self.result_hint.setText(self.t("err.what", todo) + ("\nlog: %s" % e.log if e.log else ""))
+                self._result("%s  (%s)" % (what, e.message) if what != e.message else what,
+                             self.t("err.what", todo) + ("\nlog: %s" % e.log if e.log else ""), "bad")
+                self.prep.show()                               # the choices are needed again
                 self.btn_go.setText(self.t("conv.again"))
 
     def _remember_times(self):
@@ -2935,6 +2977,7 @@ def quiet_qt():
 
 def make_app(argv=None):
     """the QApplication: the system's UI font (Segoe UI 9 pt on Windows) and Fusion widgets; Qt handles HiDPI"""
+    sys.setswitchinterval(0.0005)       # the film stays smooth while a converter thread works (5 fps with Python's 5 ms)
     if QApplication.instance() is None:
         quiet_qt()
         if os.name == "nt":

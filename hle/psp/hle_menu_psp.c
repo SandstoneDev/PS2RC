@@ -8,7 +8,7 @@
  *                        l r up down left right triangle circle cross square; rules: hle_menu_chord.h); it opens on the
  *                        last button's press, and the game gets neither that press nor the release after the menu
  *   menu_pool_kb=N       the menu's memory (default 320, 192..1024)
- *   menu_auto=T          open the menu by itself when the virtual time reaches T s (emulator checks)
+ *   menu_auto=T          open when script_clock reaches T s (default virtual; opt-in gameplay)
  *   menu_chord_test=T    emulator check: from virtual T s the combination is pressed by itself (all but Down for
  *                        0.3 s, then Down too, released after 0.6 s) - the real opening path
  *   menu_script=...      the first opening runs this key sequence (hle_menu.h) and closes; with shot tokens the
@@ -27,6 +27,7 @@
 #include "hle_cfg.h"
 #include "hle_menu.h"
 #include "hle_menu_chord.h"
+#include "hle_script_clock.h"
 
 _Static_assert(MC_SELECT == PSP_CTRL_SELECT && MC_START == PSP_CTRL_START && MC_DOWN == PSP_CTRL_DOWN &&
                MC_L == PSP_CTRL_LTRIGGER && MC_R == PSP_CTRL_RTRIGGER && MC_CROSS == PSP_CTRL_CROSS &&
@@ -79,7 +80,12 @@ unsigned hle_menu_pad_filter(unsigned b)
         LOG("menu: combination %04x completed at vtime %.3f s; the game gets %04x on this read\n", raw,
             (double)hle_vtime / EE_HZ, b);
     }
-    if (m_auto >= 0.0 && (double)hle_vtime / EE_HZ >= m_auto) { m_auto = -1.0; hle_menu_req = 1; }
+    double script_t = m_auto >= 0.0 ? hle_plat_script_seconds() : -1.0;
+    if (m_auto >= 0.0 && script_t >= m_auto) {
+        LOG("menu auto: due clock=%s time=%.6f target=%.6f mainloop=%llu\n", hle_plat_script_clock(),
+            script_t, m_auto, (unsigned long long)hle_mainloop_iters);
+        m_auto = -1.0; hle_menu_req = 1;
+    }
     return b;
 }
 
@@ -95,24 +101,41 @@ static int h_begin(void) { return m_ge->frame_begin(); }
 static void h_end(int shot) { m_ge->frame_end(shot); }
 static double h_seconds(void) { return (double)sceKernelGetSystemTimeWide() / 1e6; }
 static void h_path(int dev, char *p, size_t n) { snprintf(p, n, "%s%s", hle_plat_disc_root(), hle_cfg_file(dev)); }
+/* the game's disc files may hold every open-file slot of the system: an open that hits that limit closes the least
+   recently used one and tries again (like the disc and the memory-card layer do) */
+int hle_psp_disc_close_lru(void) __attribute__((weak));
+static SceUID m_open(const char *path, int flags)
+{
+    SceUID fd = sceIoOpen(path, flags, 0777);
+    for (int i = 0; fd < 0 && (unsigned)fd != 0x80010002u && i < 6; i++) {          /* not ENOENT */
+        if (!(hle_psp_disc_close_lru && hle_psp_disc_close_lru())) sceKernelDelayThread(20000);
+        fd = sceIoOpen(path, flags, 0777);
+    }
+    if (fd < 0 && (unsigned)fd != 0x80010002u) LOG("menu: cannot open %s (%08x)\n", path, (unsigned)fd);
+    return fd;
+}
 static int h_read(int dev, char *buf, int cap)
 {
     char path[320];
     h_path(dev, path, sizeof path);
-    SceUID fd = sceIoOpen(path, PSP_O_RDONLY, 0);
-    if (fd < 0) return -1;
+    SceUID fd = m_open(path, PSP_O_RDONLY);
+    if((unsigned)fd==0x80010002u){
+        extern int hle_paths_asset(const char*,char*,size_t);
+        if(hle_paths_asset(hle_cfg_file(dev),path,sizeof path)==0)fd=m_open(path,PSP_O_RDONLY);
+    }
+    if (fd < 0) return (unsigned)fd == 0x80010002u ? -1 : -2;
     int n = sceIoRead(fd, buf, cap);
     sceIoClose(fd);
-    return n < 0 ? -1 : n;
+    return n < 0 ? -2 : n;
 }
 static int write_all(const char *path, const char *buf, int n)
 {
-    SceUID fd = sceIoOpen(path, PSP_O_WRONLY | PSP_O_CREAT | PSP_O_TRUNC, 0777);
+    SceUID fd = m_open(path, PSP_O_WRONLY | PSP_O_CREAT | PSP_O_TRUNC);
     if (fd < 0) return -1;
     int w = sceIoWrite(fd, buf, n);
     sceIoClose(fd);
     if (w != n) return -1;
-    fd = sceIoOpen(path, PSP_O_RDONLY, 0);                 /* read back the size */
+    fd = m_open(path, PSP_O_RDONLY);                       /* read back the size */
     if (fd < 0) return -1;
     SceOff sz = sceIoLseek(fd, 0, PSP_SEEK_END);
     sceIoClose(fd);

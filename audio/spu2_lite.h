@@ -89,6 +89,9 @@ typedef struct Spu2 {
        what the IOP model observes (ENVX, NAX, ENDX, LSA, IRQ) without the samples (the main-core half of a Media Engine
        split; tests/phase6psp/x_audio --state-only measures it). The mix it produces is silence. */
     int x_state_only;
+    int x_fast107;                     /* audio_fast107=1: bit-identical fast paths in render_block (the state-only engine) */
+    int x_batch;                       /* audio_batch=1: voice-by-voice spans (batch_span, bit-identical), both engines */
+    uint64_t n_batch;                  /* voice ticks batch_span rendered */
 } Spu2;
 
 void spu2_init(Spu2 *s, uint8_t *ram);          /* zeroes nothing in ram except the 0x5000 park block */

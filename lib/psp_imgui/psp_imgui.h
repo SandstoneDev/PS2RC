@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2026 SandstoneDev
 /* psp_imgui.h - Dear ImGui on the PSP: GE (sceGu) renderer, PSP pad input, a pool allocator, a baked font, and
  * PSP-friendly widgets (row lists driven by the D-pad, marquee text, button icons). C API; C++ code may also call
  * ImGui:: directly between pimgui_new_frame() and pimgui_render().

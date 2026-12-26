@@ -14,17 +14,13 @@
 #include <string.h>
 #include "hle.h"
 #include "hle_prof.h"
+#include "hle_cfg.h"
 #include "ps2rc_exc.h"
 
 static Ps2rcPerfBlock perf_blk __attribute__((aligned(64)));
 static int perf_passed;
 
-/* PPSSPP answers its own "kemulator:" device; a real PSP has no such driver */
-int hle_psp_is_emulator(void)
-{
-    int out = 0;
-    return sceIoDevctl("kemulator:", 0x00000003, NULL, 0, &out, sizeof out) >= 0;
-}
+#include "hle_environment.h"
 
 /* the block for ps2rc_exc_install2 (NULL unless prof_hw >= 1 on hardware) */
 Ps2rcPerfBlock *hle_psp_perf_block(void)
@@ -75,9 +71,9 @@ int hle_plat_hw_totals(uint64_t tot[20], uint64_t *us)
     return 0;
 }
 
-int hle_plat_hw_door(uint32_t raw[20])
+static int perf_read_raw(uint32_t raw[20])
 {
-    if (hle_pz_opt_hw < 2 || !perf_live() || !perf_blk.readfn) return 0;
+    if (!perf_live() || !perf_blk.readfn) return 0;
     Ps2rcKCall a;
     memset(&a, 0, sizeof a);
     memset(raw, 0, 20 * sizeof raw[0]);
@@ -85,6 +81,19 @@ int hle_plat_hw_door(uint32_t raw[20])
     a.arg[1] = 20;
     if (ps2rc_kcall((void *)(uintptr_t)perf_blk.readfn, &a) < 0) return 0;
     return raw[1] != 0 || raw[2] != 0;         /* the reader ran (the clock counters are never 0 while counting) */
+}
+
+int hle_plat_hw_door(uint32_t raw[20])
+{
+    return hle_pz_opt_hw >= 2 && perf_read_raw(raw);
+}
+
+/* Boot diagnostic only: reuse the armed module's reader with prof_hw=1,
+   without enabling expensive profiler zone doors or touching any clock. */
+int hle_psp_diag_hw_raw(uint32_t raw[20])
+{
+    const char *v = hle_cfg_get("diag_clock");
+    return v && !strcmp(v, "1") && hle_pz_opt_hw >= 1 && perf_read_raw(raw);
 }
 
 /* the capture buffer (ps2rc.cfg prof_capture=N): a block from the free user memory (~6 MB after the guest window on

@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: MIT
+# Copyright (c) 2026 SandstoneDev
 # psp_imgui example (pspsdk): make  ->  EBOOT.PBP
 TARGET   = pimgui_example
 vpath %.cpp .. ../third_party/imgui
